@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>TahiAN | Inventory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // TahiAN design tokens for Tailwind (inline config, no extra files)
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#F7F3EF', sidebar: '#FCFAF7', surface: '#FFFDFA',
+            brand: { DEFAULT: '#733E50', deep: '#542B3A' },
+            onbrand: '#FFFAF3', onbrandmuted: '#EBD8DF',
+            ink: '#34232B', muted: '#807279', line: '#E8DEDA', stitch: '#CBB7B7',
+            blush: '#F1E6E6', rosebg: '#F7E6E8', wine: '#933D50', moss: '#365C46',
+            sage: '#EDF3EC', sand: '#FBF0DF', ochre: '#845927', avatar: '#EEE5DC'
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            display: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            logo: ['"Bricolage Grotesque"', 'Inter', 'sans-serif']
+          },
+          boxShadow: { card: '0 2px 12px rgba(54,26,36,.05)' }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500&family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="styles.css" rel="stylesheet"/>
+  <script src="app.js"></script>
+</head>
+<body class="flex h-[100dvh] overflow-hidden bg-canvas font-sans text-sm text-ink antialiased sm:text-[15px]" x-data="tahianApp('inventory', null, { requireLogin: true })">
+
+<!-- APP SHELL: sidebar (drawer below lg) + workspace -->
+<div class="flex min-w-0 flex-1 print:hidden" x-cloak x-show="loggedIn" x-data="{ menu: false }" @keydown.escape.window="menu = false">
+
+  <!-- SIDEBAR: one shared definition in app.js (TAHIAN_NAV_ITEMS) -->
+  <tahian-sidebar></tahian-sidebar>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex min-w-0 flex-1 flex-col overflow-y-auto">
+    <header class="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-line bg-sidebar px-4 sm:gap-3 sm:px-6 lg:h-[88px] lg:px-8">
+      <button type="button" @click="menu = true" class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-surface text-brand transition hover:bg-blush lg:hidden" aria-label="Open menu" aria-controls="sidebar" :aria-expanded="menu">
+        <i class="h-5 w-5" data-lucide="menu"></i>
+      </button>
+      <label class="relative min-w-0 max-w-md flex-1">
+        <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="search"></i>
+        <input class="h-10 w-full rounded-lg border border-line bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-ink/70 focus:outline-none focus:ring-2 focus:ring-brand/40" type="text" placeholder="Client, order, or Fabric ID" aria-label="Search clients, orders, or fabric IDs"/>
+      </label>
+      <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+        <div class="hidden text-sm leading-tight sm:block"><div class="font-semibold" x-text="userName || 'Guest'">Guest</div><div class="text-xs" x-text="userRole || 'Not signed in'">Not signed in</div></div>
+        <div class="grid h-9 w-9 place-items-center rounded-full bg-blush text-brand"><i class="h-4 w-4" data-lucide="user"></i></div>
+        <button type="button" @click="logout()" aria-label="Log out" class="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-sm font-medium text-brand shadow-sm transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-3.5">
+          <i class="h-4 w-4" data-lucide="log-out"></i><span class="hidden sm:inline">Log out</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-[1500px] px-4 pb-8 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+      <!-- SCREEN: Inventory
+           All list data and behaviour live in inventoryPage() (script at the bottom of this file). -->
+      <div x-cloak class="space-y-4 lg:space-y-5" x-show="currentTab === 'inventory'" x-data="inventoryPage()"
+           @pageshow.window="load()" @storage.window="load()" @keydown.escape.window="dialog && closeDialog()">
+
+        <!-- Page header -->
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p class="text-xs font-medium sm:text-sm">Inventory / Materials</p>
+            <h1 class="mt-0.5 font-display text-3xl font-semibold leading-tight text-brand-deep sm:text-4xl">Inventory</h1>
+            <div class="mt-1.5 h-0.5 w-40 bg-[repeating-linear-gradient(90deg,#D4B0BC_0_6px,transparent_6px_10px)]"></div>
+          </div>
+          <div class="flex items-center gap-2 self-start sm:self-auto">
+            <button type="button" @click="openAdd()" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-onbrand shadow-sm transition hover:bg-brand-deep focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-5">
+              <i class="h-4 w-4" data-lucide="plus"></i> Add Material
+            </button>
+          </div>
+        </div>
+
+        <!-- x-effect redraws Lucide icons whenever the visible rows change. -->
+        <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card"
+                 x-effect="filteredItems; $nextTick(() => window.lucide && lucide.createIcons())">
+          <!-- Filter bar -->
+          <div class="flex flex-col gap-3 p-4 sm:px-5">
+            <div class="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-canvas p-1" role="tablist" aria-label="Filter by category">
+              <template x-for="t in tabs" :key="t.value">
+                <button type="button" role="tab" :aria-selected="category === t.value" @click="category = t.value"
+                        class="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition sm:px-4"
+                        :class="category === t.value ? 'bg-brand font-semibold text-onbrand shadow-sm' : 'font-medium text-ink hover:bg-blush'">
+                  <span x-text="t.label"></span>
+                  <span class="inline-grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+                        :class="category === t.value ? 'bg-brand-deep text-onbrand' : 'bg-blush text-brand'" x-text="categoryCount(t.value)"></span>
+                </button>
+              </template>
+            </div>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <!-- Search -->
+              <div class="relative min-w-0 sm:flex-1">
+                <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" data-lucide="search"></i>
+                <input type="search" x-model.debounce.150ms="q" @keydown.escape="q = ''" autocomplete="off"
+                       placeholder="Search by material, description, or location" aria-label="Search materials by name, description, or storage location"
+                       class="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 [&::-webkit-search-cancel-button]:appearance-none"/>
+                <button type="button" x-show="q" x-cloak @click="q = ''" aria-label="Clear search" class="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-muted hover:text-ink">
+                  <i class="h-4 w-4" data-lucide="x"></i>
+                </button>
+              </div>
+              <!-- Low Stock Only: shows Low Stock and Out of Stock -->
+              <button type="button" @click="lowOnly = !lowOnly" :aria-pressed="lowOnly"
+                      class="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3.5 text-sm transition focus-visible:ring-2 focus-visible:ring-brand/40"
+                      :class="lowOnly ? 'border-ochre bg-sand font-semibold text-ochre ring-1 ring-ochre/40' : 'border-line bg-surface font-medium text-ink hover:bg-blush'">
+                <span :class="lowOnly ? 'text-ochre' : 'text-brand'"><i class="h-4 w-4" data-lucide="triangle-alert"></i></span>
+                Low Stock Only
+                <span class="inline-grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+                      :class="lowCount > 0 ? 'bg-sand text-ochre ring-1 ring-inset ring-ochre/30' : 'bg-blush text-brand'" x-text="lowCount"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-[15px]">
+              <caption class="sr-only">Materials in stock. Use Restock to add received supplies and Adjust to record the actual quantity on hand.</caption>
+              <thead>
+                <tr class="h-11 bg-canvas text-left text-[13px] font-semibold text-brand">
+                  <th scope="col" class="whitespace-nowrap px-4 font-semibold sm:pl-5">Material</th>
+                  <th scope="col" class="hidden whitespace-nowrap px-3 font-semibold lg:table-cell">Category</th>
+                  <th scope="col" class="hidden whitespace-nowrap px-3 font-semibold lg:table-cell">Location</th>
+                  <th scope="col" class="whitespace-nowrap px-3 font-semibold">Stock</th>
+                  <th scope="col" class="whitespace-nowrap px-3 font-semibold">Status</th>
+                  <th scope="col" class="hidden whitespace-nowrap px-3 font-semibold xl:table-cell">Last Updated</th>
+                  <th scope="col" class="whitespace-nowrap px-3 pr-4 text-right font-semibold sm:pr-5">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line">
+                <template x-for="item in filteredItems" :key="item.id">
+                  <tr class="transition hover:bg-blush/70">
+                    <td class="whitespace-nowrap py-3.5 pl-4 pr-3 sm:pl-5" :class="stripe(item)">
+                      <div class="text-base font-semibold text-ink" x-text="item.name"></div>
+                      <div class="text-[13px] text-muted" x-show="item.spec" x-text="item.spec"></div>
+                      <div class="text-[13px] text-muted lg:hidden" x-show="metaLine(item)" x-text="metaLine(item)"></div>
+                    </td>
+                    <td class="hidden whitespace-nowrap px-3 lg:table-cell" x-text="categoryName(item.category)"></td>
+                    <td class="hidden whitespace-nowrap px-3 lg:table-cell">
+                      <span x-show="item.location" x-text="item.location"></span>
+                      <span class="text-muted" x-show="!item.location">—</span>
+                    </td>
+                    <td class="whitespace-nowrap px-3">
+                      <div class="text-lg font-semibold leading-6 tabular-nums" :class="qtyColor(item)" x-text="qtyText(item)"></div>
+                      <div class="text-[13px] text-muted tabular-nums" x-text="'Minimum ' + qtyText(item, item.min)"></div>
+                    </td>
+                    <td class="whitespace-nowrap px-3">
+                      <span class="inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold" :class="statusClass(item)" x-text="statusLabel(item)"></span>
+                    </td>
+                    <td class="hidden whitespace-nowrap px-3 xl:table-cell">
+                      <template x-if="item.updatedAt">
+                        <div>
+                          <div x-text="stamp(item).date"></div>
+                          <div class="text-[13px] text-muted" x-text="stamp(item).time + (item.lastAction ? ' · ' + item.lastAction : '')"></div>
+                        </div>
+                      </template>
+                      <span class="text-[13px] text-muted" x-show="!item.updatedAt">No changes recorded</span>
+                    </td>
+                    <td class="whitespace-nowrap py-3.5 pl-3 pr-4 text-right sm:pr-5">
+                      <div class="inline-flex items-center gap-2">
+                        <button type="button" @click="openRestock(item)" :aria-label="'Restock ' + fullName(item)"
+                                class="inline-flex h-9 items-center rounded-lg border border-brand bg-surface px-3 text-sm font-semibold text-brand transition hover:bg-brand hover:text-onbrand focus-visible:ring-2 focus-visible:ring-brand/40">Restock</button>
+                        <button type="button" @click="openAdjust(item)" :aria-label="'Adjust stock of ' + fullName(item)"
+                                class="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40">Adjust</button>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+                <tr style="display: none;" x-show="filteredItems.length === 0">
+                  <td class="px-5 py-12 text-center" colspan="7">
+                    <i class="mx-auto h-[22px] w-[22px] text-muted" data-lucide="search-x"></i>
+                    <p class="mt-2 text-base font-medium">No materials match these filters</p>
+                    <p class="mt-0.5 text-sm text-muted">Try another search or category, or turn off Low Stock Only.</p>
+                    <button type="button" x-show="filtersActive" @click="resetFilters()" class="mt-3 inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand transition hover:bg-blush">Clear all filters</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <footer class="flex flex-col gap-1 border-t border-line px-4 py-3.5 text-[13px] sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:text-sm">
+            <span class="flex flex-wrap items-center gap-x-3 gap-y-1" aria-live="polite">
+              <span>Showing <span class="font-semibold tabular-nums" x-text="filteredItems.length"></span> of <span class="tabular-nums" x-text="items.length"></span> materials</span>
+              <span class="font-semibold text-wine" x-show="outCount > 0" x-text="outCount + ' out of stock'"></span>
+              <span class="font-semibold text-ochre" x-show="lowOnlyCount > 0" x-text="lowOnlyCount + ' low stock'"></span>
+              <button type="button" x-show="filtersActive" @click="resetFilters()" class="font-semibold text-brand underline-offset-2 hover:underline">Clear filters</button>
+            </span>
+            <span class="hidden sm:inline">Restock adds received supplies. Adjust records the actual quantity on hand.</span>
+          </footer>
+        </section>
+
+        <!-- DIALOGS: Add Material, Restock, Adjust Stock (one overlay, one form shown at a time) -->
+        <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+             x-cloak x-show="dialog" @click.self="!dirty && closeDialog()">
+          <div class="max-h-full w-full overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 shadow-xl sm:rounded-2xl sm:p-6"
+               :class="dialog === 'add' ? 'max-w-lg' : 'max-w-md'"
+               role="dialog" aria-modal="true" :aria-labelledby="'inv-title-' + dialog" x-ref="panel" @keydown.tab="trapFocus($event)">
+
+            <!-- ADD MATERIAL -->
+            <form x-show="dialog === 'add'" @submit.prevent="submitAdd()" novalidate autocomplete="off" class="space-y-4">
+              <div class="flex items-center justify-between gap-3 border-b border-line pb-3">
+                <div class="min-w-0">
+                  <h2 id="inv-title-add" class="font-sans text-lg font-semibold leading-6 text-brand-deep">Add Material</h2>
+                  <p class="mt-0.5 text-sm text-muted">Register a new material and its starting stock.</p>
+                </div>
+                <button type="button" @click="closeDialog()" class="shrink-0 text-muted hover:text-ink" aria-label="Close"><i class="h-5 w-5" data-lucide="x"></i></button>
+              </div>
+
+              <div>
+                <label for="inv-name" class="mb-1.5 block text-sm font-semibold text-brand-deep">Material name <span class="text-wine">*</span></label>
+                <input id="inv-name" type="text" x-ref="nameInput" x-model="form.name" @input="onEdit()" maxlength="80" placeholder="e.g. Silk Charmeuse"
+                       :aria-invalid="fieldError('name') ? 'true' : 'false'" aria-describedby="inv-name-error"
+                       :class="inputBorder(fieldError('name'))"
+                       class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:outline-none focus:ring-2 sm:text-[15px]"/>
+                <p id="inv-name-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="fieldError('name')" x-text="fieldError('name')"></p>
+              </div>
+
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label for="inv-category" class="mb-1.5 block text-sm font-semibold text-brand-deep">Category <span class="text-wine">*</span></label>
+                  <div class="relative">
+                    <select id="inv-category" x-ref="categoryInput" x-model="form.category" @change="onCategory()"
+                            :aria-invalid="fieldError('category') ? 'true' : 'false'" aria-describedby="inv-category-error"
+                            :class="inputBorder(fieldError('category'))"
+                            class="h-11 w-full cursor-pointer appearance-none rounded-lg border bg-surface pl-3.5 pr-9 text-base focus:outline-none focus:ring-2 sm:text-[15px]">
+                      <option value="">Choose category</option>
+                      <template x-for="c in categories" :key="c.value">
+                        <option :value="c.value" x-text="c.name"></option>
+                      </template>
+                    </select>
+                    <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" data-lucide="chevron-down"></i>
+                  </div>
+                  <p id="inv-category-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="fieldError('category')" x-text="fieldError('category')"></p>
+                </div>
+                <div>
+                  <label for="inv-unit" class="mb-1.5 block text-sm font-semibold text-brand-deep">Unit <span class="text-wine">*</span></label>
+                  <div class="relative">
+                    <select id="inv-unit" x-ref="unitInput" x-model="form.unit" @change="onEdit()"
+                            :aria-invalid="fieldError('unit') ? 'true' : 'false'" aria-describedby="inv-unit-error"
+                            :class="inputBorder(fieldError('unit'))"
+                            class="h-11 w-full cursor-pointer appearance-none rounded-lg border bg-surface pl-3.5 pr-9 text-base focus:outline-none focus:ring-2 sm:text-[15px]">
+                      <option value="">Choose unit</option>
+                      <template x-for="u in unitOptions" :key="u.value">
+                        <option :value="u.value" x-text="u.label"></option>
+                      </template>
+                    </select>
+                    <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" data-lucide="chevron-down"></i>
+                  </div>
+                  <p id="inv-unit-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="fieldError('unit')" x-text="fieldError('unit')"></p>
+                </div>
+              </div>
+
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label for="inv-qty" class="mb-1.5 block text-sm font-semibold text-brand-deep">Initial stock <span class="text-wine">*</span></label>
+                  <div class="relative">
+                    <input id="inv-qty" type="text" x-ref="qtyInput" x-model="form.qty" @input="onEdit()" :inputmode="wholeOnly(form.unit) ? 'numeric' : 'decimal'" maxlength="10" placeholder="0"
+                           :aria-invalid="fieldError('qty') ? 'true' : 'false'" aria-describedby="inv-qty-error"
+                           :class="inputBorder(fieldError('qty'))"
+                           class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-20 text-base tabular-nums focus:outline-none focus:ring-2 sm:text-[15px]"/>
+                    <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="unitShort(form.unit)"></span>
+                  </div>
+                  <p id="inv-qty-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="fieldError('qty')" x-text="fieldError('qty')"></p>
+                </div>
+                <div>
+                  <label for="inv-min" class="mb-1.5 block text-sm font-semibold text-brand-deep">Minimum stock <span class="text-wine">*</span></label>
+                  <div class="relative">
+                    <input id="inv-min" type="text" x-ref="minInput" x-model="form.min" @input="onEdit()" :inputmode="wholeOnly(form.unit) ? 'numeric' : 'decimal'" maxlength="10" placeholder="0"
+                           :aria-invalid="fieldError('min') ? 'true' : 'false'" aria-describedby="inv-min-error"
+                           :class="inputBorder(fieldError('min'))"
+                           class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-20 text-base tabular-nums focus:outline-none focus:ring-2 sm:text-[15px]"/>
+                    <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="unitShort(form.unit)"></span>
+                  </div>
+                  <p id="inv-min-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="fieldError('min')" x-text="fieldError('min')"></p>
+                </div>
+              </div>
+              <p class="-mt-2 text-sm text-muted">
+                <span x-text="form.unit ? (wholeOnly(form.unit) ? 'Whole numbers only for this unit. ' : 'Decimals are allowed, such as 12.5. ') : ''"></span>Low Stock is shown at or below the minimum.
+              </p>
+
+              <div>
+                <label for="inv-spec" class="mb-1.5 block text-sm font-semibold text-brand-deep">Description / specification <span class="font-normal text-muted">(optional)</span></label>
+                <input id="inv-spec" type="text" x-model="form.spec" @input="onEdit()" maxlength="80" placeholder="e.g. Royal Blue, 12mm"
+                       class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:text-[15px]"/>
+              </div>
+
+              <div>
+                <label for="inv-location" class="mb-1.5 block text-sm font-semibold text-brand-deep">Storage location <span class="font-normal text-muted">(optional)</span></label>
+                <input id="inv-location" type="text" x-model="form.location" @input="onEdit()" maxlength="40" placeholder="e.g. Rack A-3"
+                       class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:text-[15px]"/>
+              </div>
+
+              <div class="rounded-lg border border-ochre/30 bg-sand px-3 py-2.5 text-sm text-ochre" role="alert" x-show="dups.length > 0">
+                <p class="flex items-center gap-1.5 font-semibold"><i class="h-4 w-4" data-lucide="triangle-alert"></i> Possible duplicate material</p>
+                <ul class="mt-1.5 space-y-1">
+                  <template x-for="d in dups" :key="d.id">
+                    <li>
+                      <span class="font-semibold" x-text="d.name"></span>
+                      <span x-text="d.spec ? '· ' + d.spec : ''"></span>
+                      <span class="tabular-nums" x-text="'(' + d.id + ' · ' + qtyText(d) + ' in stock)'"></span>
+                    </li>
+                  </template>
+                </ul>
+                <p class="mt-2">This material already exists. To add supplies, cancel and use Restock on that row.</p>
+                <label class="mt-2 flex cursor-pointer items-start gap-2 font-medium">
+                  <input type="checkbox" x-ref="duplicateConfirm" x-model="duplicateConfirmed" class="mt-0.5 h-4 w-4 shrink-0 accent-brand"/>
+                  <span>I confirm this is a different material.</span>
+                </label>
+              </div>
+
+              <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert" x-show="saveError" x-text="saveError"></p>
+
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" @click="closeDialog()" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-brand transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40">Cancel</button>
+                <button type="submit" :disabled="saving || (dups.length > 0 && !duplicateConfirmed)"
+                        class="h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-onbrand transition hover:bg-brand-deep focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-brand"
+                        x-text="saving ? 'Saving…' : (dups.length > 0 ? 'Save Anyway' : 'Save Material')"></button>
+              </div>
+            </form>
+
+            <!-- RESTOCK -->
+            <form x-show="dialog === 'restock'" @submit.prevent="submitRestock()" novalidate autocomplete="off" class="space-y-4">
+              <div class="flex items-center justify-between gap-3 border-b border-line pb-3">
+                <div class="min-w-0">
+                  <h2 id="inv-title-restock" class="font-sans text-lg font-semibold leading-6 text-brand-deep">Restock</h2>
+                  <p class="mt-0.5 text-sm text-muted">Add newly received supplies to the current stock.</p>
+                </div>
+                <button type="button" @click="closeDialog()" class="shrink-0 text-muted hover:text-ink" aria-label="Close"><i class="h-5 w-5" data-lucide="x"></i></button>
+              </div>
+
+              <template x-if="target">
+                <div>
+                  <p class="text-base font-semibold" x-text="target.name"></p>
+                  <p class="text-sm text-muted" x-show="metaLine(target, true)" x-text="metaLine(target, true)"></p>
+                </div>
+              </template>
+
+              <div>
+                <label for="inv-amount" class="mb-1.5 block text-sm font-semibold text-brand-deep">Quantity to add <span class="text-wine">*</span></label>
+                <div class="relative">
+                  <input id="inv-amount" type="text" x-ref="amountInput" x-model="amount" @input="saveError = ''" :inputmode="target && wholeOnly(target.unit) ? 'numeric' : 'decimal'" maxlength="10" placeholder="0"
+                         :aria-invalid="amountError ? 'true' : 'false'" aria-describedby="inv-amount-error"
+                         :class="inputBorder(amountError)"
+                         class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-20 text-base tabular-nums focus:outline-none focus:ring-2 sm:text-[15px]"/>
+                  <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="target ? unitShort(target.unit) : ''"></span>
+                </div>
+                <p id="inv-amount-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="amountError" x-text="amountError"></p>
+              </div>
+
+              <dl class="grid grid-cols-3 gap-2 rounded-lg border border-line bg-canvas px-4 py-3 text-center tabular-nums">
+                <div><dt class="text-[13px] text-muted">Current</dt><dd class="text-base font-semibold" x-text="target ? qtyText(target) : ''"></dd></div>
+                <div><dt class="text-[13px] text-muted">Adding</dt><dd class="text-base font-semibold" x-text="restockNext === null ? '—' : '+' + qtyText(target, amountValue)"></dd></div>
+                <div><dt class="text-[13px] text-muted">After restocking</dt><dd class="text-base font-bold" :class="previewColor(restockNext)" x-text="restockNext === null ? '—' : qtyText(target, restockNext)"></dd></div>
+              </dl>
+              <p class="-mt-2 text-sm" x-show="restockNext !== null">Status after restocking: <span class="font-semibold" :class="previewColor(restockNext)" x-text="previewLabel(restockNext)"></span></p>
+
+              <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert" x-show="saveError" x-text="saveError"></p>
+
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" @click="closeDialog()" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-brand transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40">Cancel</button>
+                <button type="submit" :disabled="saving"
+                        class="h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-onbrand transition hover:bg-brand-deep focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-brand"
+                        x-text="saving ? 'Saving…' : 'Save Restock'"></button>
+              </div>
+            </form>
+
+            <!-- ADJUST STOCK -->
+            <form x-show="dialog === 'adjust'" @submit.prevent="submitAdjust()" novalidate autocomplete="off" class="space-y-4">
+              <div class="flex items-center justify-between gap-3 border-b border-line pb-3">
+                <div class="min-w-0">
+                  <h2 id="inv-title-adjust" class="font-sans text-lg font-semibold leading-6 text-brand-deep">Adjust Stock</h2>
+                  <p class="mt-0.5 text-sm text-muted">Enter the quantity actually on hand now. For new supplies, use Restock.</p>
+                </div>
+                <button type="button" @click="closeDialog()" class="shrink-0 text-muted hover:text-ink" aria-label="Close"><i class="h-5 w-5" data-lucide="x"></i></button>
+              </div>
+
+              <template x-if="target">
+                <div>
+                  <p class="text-base font-semibold" x-text="target.name"></p>
+                  <p class="text-sm text-muted" x-show="metaLine(target, true)" x-text="metaLine(target, true)"></p>
+                </div>
+              </template>
+
+              <div>
+                <label for="inv-newqty" class="mb-1.5 block text-sm font-semibold text-brand-deep">New actual stock <span class="text-wine">*</span></label>
+                <div class="relative">
+                  <input id="inv-newqty" type="text" x-ref="newQtyInput" x-model="newQty" @input="saveError = ''" :inputmode="target && wholeOnly(target.unit) ? 'numeric' : 'decimal'" maxlength="10" :placeholder="target ? String(target.qty) : '0'"
+                         :aria-invalid="adjustError ? 'true' : 'false'" aria-describedby="inv-newqty-error"
+                         :class="inputBorder(adjustError)"
+                         class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-20 text-base tabular-nums focus:outline-none focus:ring-2 sm:text-[15px]"/>
+                  <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="target ? unitShort(target.unit) : ''"></span>
+                </div>
+                <p id="inv-newqty-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="adjustError" x-text="adjustError"></p>
+              </div>
+
+              <div>
+                <label for="inv-reason" class="mb-1.5 block text-sm font-semibold text-brand-deep">Reason for adjustment <span class="text-wine">*</span></label>
+                <div class="relative">
+                  <select id="inv-reason" x-ref="reasonInput" x-model="reason" @change="saveError = ''"
+                          :aria-invalid="reasonError ? 'true' : 'false'" aria-describedby="inv-reason-error"
+                          :class="inputBorder(reasonError)"
+                          class="h-11 w-full cursor-pointer appearance-none rounded-lg border bg-surface pl-3.5 pr-9 text-base focus:outline-none focus:ring-2 sm:text-[15px]">
+                    <option value="">Choose reason</option>
+                    <template x-for="r in reasons" :key="r">
+                      <option :value="r" x-text="r"></option>
+                    </template>
+                  </select>
+                  <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" data-lucide="chevron-down"></i>
+                </div>
+                <p id="inv-reason-error" class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="reasonError" x-text="reasonError"></p>
+              </div>
+
+              <dl class="grid grid-cols-3 gap-2 rounded-lg border border-line bg-canvas px-4 py-3 text-center tabular-nums">
+                <div><dt class="text-[13px] text-muted">Recorded</dt><dd class="text-base font-semibold" x-text="target ? qtyText(target) : ''"></dd></div>
+                <div><dt class="text-[13px] text-muted">New stock</dt><dd class="text-base font-bold" :class="previewColor(adjustNext)" x-text="adjustNext === null ? '—' : qtyText(target, adjustNext)"></dd></div>
+                <div><dt class="text-[13px] text-muted">Difference</dt><dd class="text-base font-semibold" x-text="adjustDifference"></dd></div>
+              </dl>
+              <p class="-mt-2 text-sm" x-show="adjustNext !== null">Status after saving: <span class="font-semibold" :class="previewColor(adjustNext)" x-text="previewLabel(adjustNext)"></span></p>
+
+              <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert" x-show="saveError" x-text="saveError"></p>
+
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" @click="closeDialog()" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-brand transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40">Cancel</button>
+                <button type="submit" :disabled="saving"
+                        class="h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-onbrand transition hover:bg-brand-deep focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-brand"
+                        x-text="saving ? 'Saving…' : 'Save Adjustment'"></button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Success message -->
+        <div aria-live="polite" role="status" x-cloak x-show="toast !== ''" x-transition
+             class="fixed bottom-4 left-4 right-4 z-[70] flex items-center gap-3 rounded-xl bg-brand-deep px-4 py-3 text-sm text-onbrand shadow-xl sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-md">
+          <i class="h-[18px] w-[18px] shrink-0 text-sage" data-lucide="check-circle-2"></i> <span x-text="toast"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+  /* ------------------------------------------------------------------
+     INVENTORY (demo)
+
+     - Materials are NOT stored on this page. They come from the shared
+       inventory records in app.js (tahianGetInventory), which also holds
+       all saving, checking and status rules.
+     - Statuses: In Stock (above the minimum), Low Stock (1 up to the
+       minimum), Out of Stock (0). "Low Stock Only" shows Low + Out.
+     - Restock ADDS a received quantity. Adjust Stock sets the actual
+       quantity on hand and records a reason (used, damaged, count fix).
+     - Orders do not deduct materials yet; usage is entered with Adjust.
+     - The list is re-read when the page opens, when it is restored by
+       Back, and when another tab changes the saved inventory.
+     ------------------------------------------------------------------ */
+
+  function inventoryPage() {
+    return {
+      items: [],
+      q: '', category: 'All', lowOnly: false,
+      categories: TAHIAN_INVENTORY_CATEGORIES,
+      reasons: TAHIAN_ADJUST_REASONS,
+      unitOptions: Object.keys(TAHIAN_INVENTORY_UNITS).map((key) => ({
+        value: key,
+        label: TAHIAN_INVENTORY_UNITS[key].label + ' (' + TAHIAN_INVENTORY_UNITS[key].short + ')'
+      })),
+      tabs: [{ value: 'All', label: 'All' }].concat(
+        TAHIAN_INVENTORY_CATEGORIES.map((c) => ({ value: c.value, label: c.label }))
+      ),
+
+      // dialog: null | 'add' | 'restock' | 'adjust'
+      dialog: null, target: null, previousFocus: null,
+      form: { name: '', category: '', unit: '', qty: '', min: '', spec: '', location: '' },
+      amount: '', newQty: '', reason: '',
+      submitted: false, saving: false, saveError: '',
+      dups: [], duplicateConfirmed: false,
+      toast: '', toastTimer: null,
+
+      init() { this.load(); },
+
+      // Re-read the shared inventory (also runs when the page is restored by Back).
+      load() {
+        this.items = tahianGetInventory();
+
+        if (this.target) {
+          const fresh = this.items.find((item) => item.id === this.target.id);
+          if (fresh) this.target = fresh;
+        }
+      },
+
+      /* ---------- lookups and text ---------- */
+      norm(text) { return String(text).toLowerCase().replace(/\s+/g, ''); },
+      statusOf(item) { return tahianInventoryStatus(item); },
+      statusLabel(item) { return TAHIAN_STOCK_STATUS_LABELS[this.statusOf(item)]; },
+      statusClass(item) {
+        return { in: 'bg-sage text-moss', low: 'bg-sand text-ochre', out: 'bg-rosebg text-wine' }[this.statusOf(item)];
+      },
+      qtyColor(item) {
+        return { in: 'text-ink', low: 'text-ochre', out: 'text-wine' }[this.statusOf(item)];
+      },
+      stripe(item) {
+        return { in: '', low: 'shadow-[inset_4px_0_0_#845927]', out: 'shadow-[inset_4px_0_0_#933D50]' }[this.statusOf(item)];
+      },
+      qtyText(item, value) { return tahianFormatInventoryQty(item, value); },
+      stamp(item) { return tahianFormatInventoryTime(item.updatedAt) || { date: '', time: '' }; },
+      categoryName(value) {
+        const found = this.categories.find((c) => c.value === value);
+        return found ? found.name : value;
+      },
+      fullName(item) { return item.name + (item.spec ? ', ' + item.spec : ''); },
+      // Small screens hide the Category and Location columns, so they are shown under the name.
+      // With specOnly, shows the description and location (used in the dialogs).
+      metaLine(item, specOnly) {
+        const parts = specOnly ? [item.spec, item.location] : [this.categoryName(item.category), item.location];
+        return parts.filter(Boolean).join(' · ');
+      },
+      unitShort(unitKey) { return TAHIAN_INVENTORY_UNITS[unitKey] ? TAHIAN_INVENTORY_UNITS[unitKey].short : ''; },
+      wholeOnly(unitKey) { return Boolean(TAHIAN_INVENTORY_UNITS[unitKey]) && !TAHIAN_INVENTORY_UNITS[unitKey].decimals; },
+      inputBorder(error) {
+        return error ? 'border-wine focus:border-wine focus:ring-wine/20' : 'border-line focus:border-brand focus:ring-brand/30';
+      },
+
+      /* ---------- search, filters, counts ---------- */
+      get filtersActive() { return this.q.trim() !== '' || this.category !== 'All' || this.lowOnly; },
+      resetFilters() { this.q = ''; this.category = 'All'; this.lowOnly = false; },
+      categoryCount(value) {
+        return value === 'All' ? this.items.length : this.items.filter((item) => item.category === value).length;
+      },
+      get lowCount() { return this.items.filter((item) => this.statusOf(item) !== 'in').length; },
+      get lowOnlyCount() { return this.items.filter((item) => this.statusOf(item) === 'low').length; },
+      get outCount() { return this.items.filter((item) => this.statusOf(item) === 'out').length; },
+      get filteredItems() {
+        const nq = this.norm(this.q);
+        return this.items.filter((item) =>
+          (this.category === 'All' || item.category === this.category) &&
+          (!this.lowOnly || this.statusOf(item) !== 'in') &&
+          (nq === '' || [item.name, item.spec, item.location].some((text) => this.norm(text).includes(nq)))
+        );
+      },
+
+      /* ---------- dialogs ---------- */
+      openDialog(name, target) {
+        this.previousFocus = document.activeElement;
+        this.target = target || null;
+        this.submitted = false;
+        this.saving = false;
+        this.saveError = '';
+        this.dups = [];
+        this.duplicateConfirmed = false;
+        this.dialog = name;
+      },
+      focusRef(name) {
+        this.$nextTick(() => { if (this.$refs[name]) this.$refs[name].focus(); });
+      },
+      openAdd() {
+        this.form = { name: '', category: '', unit: '', qty: '', min: '', spec: '', location: '' };
+        this.openDialog('add');
+        this.focusRef('nameInput');
+      },
+      openRestock(item) {
+        this.amount = '';
+        this.openDialog('restock', item);
+        this.focusRef('amountInput');
+      },
+      openAdjust(item) {
+        this.newQty = '';
+        this.reason = '';
+        this.openDialog('adjust', item);
+        this.focusRef('newQtyInput');
+      },
+      // Backdrop clicks only close the dialog when nothing has been typed.
+      get dirty() {
+        if (this.dialog === 'add') {
+          return [this.form.name, this.form.qty, this.form.min, this.form.spec, this.form.location].some((v) => v.trim() !== '');
+        }
+        if (this.dialog === 'restock') return this.amount.trim() !== '';
+        return this.newQty.trim() !== '' || this.reason !== '';
+      },
+      closeDialog() {
+        if (this.saving) return;
+        this.dialog = null;
+        this.target = null;
+        this.$nextTick(() => {
+          if (this.previousFocus && this.previousFocus.isConnected) this.previousFocus.focus();
+        });
+      },
+      // Keep keyboard navigation inside the open dialog.
+      trapFocus(event) {
+        const controls = Array.from(
+          this.$refs.panel.querySelectorAll('button, input, select, textarea, a[href]')
+        ).filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0);
+
+        if (!controls.length) return;
+
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      },
+      finish(message) {
+        this.dialog = null;
+        this.target = null;
+        this.saving = false;
+        this.load();
+        this.$nextTick(() => {
+          if (this.previousFocus && this.previousFocus.isConnected) this.previousFocus.focus();
+        });
+        this.toast = message;
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => { this.toast = ''; }, 5000);
+      },
+      storageFailed(what) {
+        this.saving = false;
+        this.saveError = 'Browser storage is full or blocked, so ' + what + ' was not saved. Nothing was changed.';
+      },
+
+      /* ---------- Add Material ---------- */
+      get addCheck() { return tahianValidateMaterial(this.form); },
+      fieldError(key) { return this.submitted ? (this.addCheck.errors[key] || '') : ''; },
+      // Any change means an earlier duplicate warning no longer applies.
+      onEdit() {
+        this.dups = [];
+        this.duplicateConfirmed = false;
+        this.saveError = '';
+      },
+      // Suggest the usual unit for the category (only while no unit is chosen).
+      onCategory() {
+        const found = this.categories.find((c) => c.value === this.form.category);
+        if (found && this.form.unit === '') this.form.unit = found.unit;
+        this.onEdit();
+      },
+      submitAdd() {
+        // Blocks double clicks and repeat Enter presses.
+        if (this.saving || this.dialog !== 'add') return;
+
+        this.submitted = true;
+        this.saveError = '';
+
+        const check = tahianValidateMaterial(this.form);
+
+        if (!check.ok) {
+          const order = ['name', 'category', 'unit', 'qty', 'min'];
+          const first = order.find((key) => check.errors[key]);
+          if (first) this.focusRef(first + 'Input');
+          return; // Everything typed is kept.
+        }
+
+        // Require a deliberate confirmation for a possible duplicate.
+        const dups = tahianFindDuplicateMaterials(check.clean, tahianGetInventory());
+        const same = dups.length === this.dups.length && dups.every((d) => this.dups.some((old) => old.id === d.id));
+
+        if (dups.length > 0 && (!this.duplicateConfirmed || !same)) {
+          this.dups = dups;
+          this.duplicateConfirmed = false;
+          this.focusRef('duplicateConfirm');
+          return;
+        }
+
+        this.saving = true;
+
+        const result = tahianAddInventoryItem(this.form);
+
+        if (!result.ok) {
+          this.saving = false;
+          this.saveError = 'The material could not be added. Nothing was changed.';
+          return;
+        }
+
+        if (!result.saved) {
+          this.storageFailed('the new material');
+          return;
+        }
+
+        this.load();
+
+        // A new material hidden by the current filters would look like it was not added.
+        if (!this.filteredItems.some((item) => item.id === result.item.id)) this.resetFilters();
+
+        this.finish(result.item.name + ' was added as ' + result.item.id + '.');
+      },
+
+      /* ---------- Restock ---------- */
+      get amountResult() {
+        return this.target ? tahianParseQuantity(this.amount, this.target.unit) : { ok: false, error: '' };
+      },
+      get amountValue() { return this.amountResult.ok ? this.amountResult.value : 0; },
+      get restockNext() {
+        if (!this.target || !this.amountResult.ok || this.amountValue <= 0) return null;
+        const next = tahianRoundQty(this.target.qty + this.amountValue);
+        return next > TAHIAN_INVENTORY_MAX_QTY ? null : next;
+      },
+      get amountError() {
+        if (this.amount.trim() === '') return this.submitted ? 'Enter the quantity to add.' : '';
+        if (!this.amountResult.ok) return this.amountResult.error;
+        if (this.amountValue <= 0) return 'Enter more than 0.';
+        if (this.restockNext === null) return 'Stock cannot go above 100,000.';
+        return '';
+      },
+      submitRestock() {
+        if (this.saving || this.dialog !== 'restock' || !this.target) return;
+
+        this.submitted = true;
+        this.saveError = '';
+
+        if (this.amountError || this.restockNext === null) {
+          this.focusRef('amountInput');
+          return;
+        }
+
+        this.saving = true;
+
+        const result = tahianRestockInventoryItem(this.target.id, this.amount);
+
+        if (!result.ok) {
+          this.saving = false;
+          this.saveError = result.errors.form || result.errors.amount || 'The restock could not be saved.';
+          return;
+        }
+
+        if (!result.saved) {
+          this.storageFailed('the restock');
+          return;
+        }
+
+        this.finish('Restocked ' + result.item.name + '. Stock is now ' + this.qtyText(result.item) + '.');
+      },
+
+      /* ---------- Adjust Stock ---------- */
+      get newQtyResult() {
+        return this.target ? tahianParseQuantity(this.newQty, this.target.unit) : { ok: false, error: '' };
+      },
+      get adjustNext() { return this.newQtyResult.ok ? this.newQtyResult.value : null; },
+      get adjustError() {
+        if (this.newQty.trim() === '') return this.submitted ? 'Enter the actual quantity on hand.' : '';
+        if (!this.newQtyResult.ok) return this.newQtyResult.error;
+        if (this.adjustNext === this.target.qty) return 'This matches the recorded stock. Enter a different quantity.';
+        return '';
+      },
+      get reasonError() { return this.submitted && this.reason === '' ? 'Choose a reason.' : ''; },
+      get adjustDifference() {
+        if (this.adjustNext === null) return '—';
+        const diff = tahianRoundQty(this.adjustNext - this.target.qty);
+        if (diff === 0) return 'No change';
+        return (diff > 0 ? '+' : '−') + this.qtyText(this.target, Math.abs(diff));
+      },
+      submitAdjust() {
+        if (this.saving || this.dialog !== 'adjust' || !this.target) return;
+
+        this.submitted = true;
+        this.saveError = '';
+
+        if (this.adjustError || this.adjustNext === null) {
+          this.focusRef('newQtyInput');
+          return;
+        }
+
+        if (this.reasonError) {
+          this.focusRef('reasonInput');
+          return;
+        }
+
+        this.saving = true;
+
+        const result = tahianAdjustInventoryItem(this.target.id, this.newQty, this.reason);
+
+        if (!result.ok) {
+          this.saving = false;
+          this.saveError = result.errors.form || result.errors.qty || result.errors.reason || 'The adjustment could not be saved.';
+          return;
+        }
+
+        if (!result.saved) {
+          this.storageFailed('the adjustment');
+          return;
+        }
+
+        this.finish(result.item.name + ' is now ' + this.qtyText(result.item) + ' (' + this.reason + ').');
+      },
+
+      /* ---------- status preview inside the dialogs ---------- */
+      previewStatus(qty) {
+        return qty === null ? null : tahianInventoryStatus({ qty: qty, min: this.target.min });
+      },
+      previewLabel(qty) {
+        const status = this.previewStatus(qty);
+        return status ? TAHIAN_STOCK_STATUS_LABELS[status] : '';
+      },
+      previewColor(qty) {
+        const status = this.previewStatus(qty);
+        return status ? { in: 'text-moss', low: 'text-ochre', out: 'text-wine' }[status] : 'text-muted';
+      }
+    };
+  }
+</script>
+
+<script>
+  lucide.createIcons();
+  document.addEventListener('alpine:initialized', () => {
+    Alpine.effect(() => { lucide.createIcons(); });
+  });
+</script>
+
+<!-- print job slip (the live, per-order slip is on order-detail.html) -->
+<div class="hidden print:block" id="print-job-slip">
+  <div class="text-center border-b border-dashed border-black pb-3">
+    <h1 class="text-xl font-bold tracking-tight">TahiAN</h1>
+    <p class="font-semibold">Morsons HOME Industries</p>
+    <p>Poblacion, Iligan City</p>
+    <p class="mt-2 text-sm font-bold uppercase tracking-widest">Job Slip</p>
+  </div>
+  <div class="py-3 text-center">
+    <p>Open an order and use “Job Slip” to print its slip.</p>
+  </div>
+</div>
+</body>
+</html>

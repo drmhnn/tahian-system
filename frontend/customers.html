@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>TahiAN | Customers</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // TahiAN design tokens for Tailwind (inline config, no extra files)
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#F7F3EF', sidebar: '#FCFAF7', surface: '#FFFDFA',
+            brand: { DEFAULT: '#733E50', deep: '#542B3A' },
+            onbrand: '#FFFAF3', onbrandmuted: '#EBD8DF',
+            ink: '#34232B', muted: '#807279', line: '#E8DEDA', stitch: '#CBB7B7',
+            blush: '#F1E6E6', rosebg: '#F7E6E8', wine: '#933D50', moss: '#365C46',
+            sage: '#EDF3EC', sand: '#FBF0DF', ochre: '#845927', avatar: '#EEE5DC'
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            display: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            logo: ['"Bricolage Grotesque"', 'Inter', 'sans-serif']
+          },
+          boxShadow: { card: '0 2px 12px rgba(54,26,36,.05)' }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500&family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="styles.css" rel="stylesheet"/>
+  <script src="app.js"></script>
+</head>
+<body class="flex h-[100dvh] overflow-hidden bg-canvas font-sans text-sm text-ink antialiased sm:text-[15px]" x-data="tahianApp('customers', null, { requireLogin: true })">
+
+  <!-- APP SHELL: sidebar (drawer below lg) + workspace -->
+  <div class="flex min-w-0 flex-1 print:hidden" x-cloak x-show="loggedIn" x-data="{ menu: false }" @keydown.escape.window="menu = false">
+
+    <!-- SIDEBAR: one shared definition in app.js (TAHIAN_NAV_ITEMS) -->
+    <tahian-sidebar></tahian-sidebar>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="flex min-w-0 flex-1 flex-col overflow-y-auto">
+      <header class="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-line bg-sidebar px-4 sm:gap-3 sm:px-6 lg:h-[88px] lg:px-8">
+        <button type="button" @click="menu = true" class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-surface text-brand transition hover:bg-blush lg:hidden" aria-label="Open menu" aria-controls="sidebar" :aria-expanded="menu">
+          <i class="h-5 w-5" data-lucide="menu"></i>
+        </button>
+        <label class="relative min-w-0 max-w-md flex-1">
+          <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="search"></i>
+          <input class="h-10 w-full rounded-lg border border-line bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-ink/70 focus:outline-none focus:ring-2 focus:ring-brand/40" type="text" placeholder="Client, order, or Fabric ID" aria-label="Search clients, orders, or fabric IDs"/>
+        </label>
+        <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          <div class="hidden text-sm leading-tight sm:block"><div class="font-semibold" x-text="userName || 'Guest'">Guest</div><div class="text-xs" x-text="userRole || 'Not signed in'">Not signed in</div></div>
+          <div class="grid h-9 w-9 place-items-center rounded-full bg-blush text-brand"><i class="h-4 w-4" data-lucide="user"></i></div>
+          <button type="button" @click="logout()" aria-label="Log out" class="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-sm font-medium text-brand shadow-sm transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-3.5">
+            <i class="h-4 w-4" data-lucide="log-out"></i><span class="hidden sm:inline">Log out</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="mx-auto w-full max-w-[1500px] px-4 pb-8 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+        <!-- SCREEN: Customers
+            All data and behaviour live in customersPage() (script at the bottom of this file).
+            x-effect redraws Lucide icons whenever the visible content changes. -->
+        <div x-cloak x-show="currentTab === 'customers'" x-data="customersPage()"
+            @pageshow.window="load()" @storage.window="load()" @tahian-customer-added.window="onCustomerAdded($event.detail.customer)"
+            x-effect="filteredRows; unlinked; $nextTick(() => window.lucide && lucide.createIcons())">
+
+          <div class="space-y-4 lg:space-y-5">
+            <!-- Page header -->
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p class="text-xs font-medium sm:text-sm">Customers / Directory</p>
+                <h1 class="mt-0.5 font-display text-3xl font-semibold leading-tight text-brand-deep sm:text-4xl">Customers</h1>
+                <div class="mt-1.5 h-0.5 w-40 bg-[repeating-linear-gradient(90deg,#D4B0BC_0_6px,transparent_6px_10px)]"></div>
+              </div>
+              <div class="flex items-center gap-2 self-start sm:self-auto">
+                <button type="button" @click="tahianOpenAddCustomer()" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-onbrand shadow-sm transition hover:bg-brand-deep focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-5">
+                  <i class="h-4 w-4" data-lucide="user-plus"></i> Add Customer
+                </button>
+              </div>
+            </div>
+
+            <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+              <!-- Search and type filter -->
+              <div class="flex flex-col gap-3 p-4 sm:px-5 md:flex-row md:items-center">
+                <div class="relative md:min-w-0 md:flex-1">
+                  <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" data-lucide="search"></i>
+                  <input type="search" x-ref="search" x-model.debounce.150ms="q" @keydown.escape="q = ''" autocomplete="off"
+                        placeholder="Search by name, mobile number, or customer ID" aria-label="Search customers by name, mobile number, or customer ID"
+                        class="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 [&::-webkit-search-cancel-button]:appearance-none"/>
+                  <button type="button" x-show="q" x-cloak @click="q = ''; $refs.search.focus()" aria-label="Clear search" class="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-muted hover:text-ink">
+                    <i class="h-4 w-4" data-lucide="x"></i>
+                  </button>
+                </div>
+                <div class="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-canvas p-1" role="tablist" aria-label="Filter by customer type">
+                  <template x-for="t in typeTabs" :key="t">
+                    <button type="button" role="tab" :aria-selected="type === t" @click="type = t"
+                            class="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition sm:px-4"
+                            :class="type === t ? 'bg-brand font-semibold text-onbrand shadow-sm' : 'font-medium text-ink hover:bg-blush'">
+                      <span x-text="t"></span>
+                      <span class="inline-grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+                            :class="type === t ? 'bg-brand-deep text-onbrand' : 'bg-blush text-brand'" x-text="typeCount(t)"></span>
+                    </button>
+                  </template>
+                </div>
+              </div>
+
+              <!-- Table: the whole row is clickable; "View Profile" is the real link for keyboard users -->
+              <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-sm">
+                  <caption class="sr-only">Customers. Select View Profile to open a customer's profile.</caption>
+                  <thead>
+                    <tr class="h-11 bg-canvas text-left text-[13px] font-semibold text-brand">
+                      <th scope="col" class="whitespace-nowrap px-4 font-semibold sm:pl-5">Customer</th>
+                      <th scope="col" class="whitespace-nowrap px-3 font-semibold">Mobile</th>
+                      <th scope="col" class="hidden whitespace-nowrap px-3 font-semibold sm:table-cell">Type</th>
+                      <th scope="col" class="hidden whitespace-nowrap px-3 font-semibold md:table-cell">Measurements</th>
+                      <th scope="col" class="hidden whitespace-nowrap px-3 font-semibold sm:table-cell">Orders</th>
+                      <th scope="col" class="px-3 pr-4 sm:pr-5"><span class="sr-only">View profile</span></th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-line">
+                    <template x-for="c in filteredRows" :key="c.id">
+                      <tr @click="open(c)" :id="'customer-row-' + c.id"
+                          class="group h-[68px] cursor-pointer whitespace-nowrap transition hover:bg-blush/70 focus-within:bg-blush/70"
+                          :class="highlightId === c.id ? 'bg-sage' : ''">
+                        <td class="px-4 sm:pl-5">
+                          <div class="flex items-center gap-3">
+                            <span :class="c.type === 'Bulk' ? 'bg-sand text-ochre' : 'bg-blush text-brand'" class="grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-semibold" x-text="c.initials"></span>
+                            <div class="min-w-0 leading-tight">
+                              <div class="max-w-[10rem] whitespace-normal break-words font-semibold group-hover:text-brand-deep sm:max-w-[16rem] lg:max-w-xs" x-text="c.name"></div>
+                              <div class="mt-0.5 text-xs tabular-nums text-muted"><span x-text="c.id"></span><span class="sm:hidden" x-text="' · ' + c.type"></span></div>
+                            </div>
+                          </div>
+                        </td>
+                        <td class="px-3 tabular-nums">
+                          <div class="flex items-center gap-1.5" :class="c.mobile ? 'text-ink' : 'text-muted'">
+                            <i class="h-3.5 w-3.5 shrink-0 text-muted" data-lucide="phone"></i>
+                            <span x-text="formatMobile(c.mobile)"></span>
+                          </div>
+                        </td>
+                        <td class="hidden px-3 sm:table-cell">
+                          <template x-if="c.type === 'Individual'">
+                            <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-blush pl-2.5 pr-3 text-xs font-medium text-brand-deep sm:text-[13px]"><i class="h-3 w-3" data-lucide="user-round"></i> Individual</span>
+                          </template>
+                          <template x-if="c.type === 'Bulk'">
+                            <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sand pl-2.5 pr-3 text-xs font-medium text-ochre sm:text-[13px]"><i class="h-3 w-3" data-lucide="building-2"></i> Bulk</span>
+                          </template>
+                        </td>
+                        <td class="hidden px-3 md:table-cell">
+                          <template x-if="c.measurementStatus === 'Recorded'">
+                            <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 text-xs font-medium text-moss sm:text-[13px]"><i class="h-3 w-3" data-lucide="check-circle-2"></i> Recorded</span>
+                          </template>
+                          <template x-if="c.measurementStatus === 'Per size'">
+                            <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-blush pl-2.5 pr-3 text-xs font-medium text-brand-deep sm:text-[13px]"><i class="h-3 w-3" data-lucide="ruler"></i> Per size</span>
+                          </template>
+                          <template x-if="c.measurementStatus === 'Not recorded'">
+                            <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-canvas pl-2.5 pr-3 text-xs font-medium text-muted ring-1 ring-inset ring-line sm:text-[13px]"><i class="h-3 w-3" data-lucide="circle-dashed"></i> Not recorded</span>
+                          </template>
+                        </td>
+                        <td class="hidden px-3 sm:table-cell">
+                          <span class="font-semibold tabular-nums" :class="c.orderCount === 0 ? 'text-muted' : 'text-brand-deep'" x-text="c.orderCount"></span>
+                        </td>
+                        <td class="px-3 pr-4 text-right sm:pr-5">
+                          <a :href="profileUrl(c)" @click.stop :aria-label="'View profile of ' + c.name"
+                            class="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-brand transition hover:border-brand hover:bg-brand hover:text-onbrand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 group-hover:border-brand group-hover:bg-brand group-hover:text-onbrand sm:px-2.5">
+                            <span class="hidden sm:inline">View Profile</span><i class="h-4 w-4" data-lucide="chevron-right"></i>
+                          </a>
+                        </td>
+                      </tr>
+                    </template>
+                    <!-- Empty state -->
+                    <tr style="display: none;" x-show="filteredRows.length === 0">
+                      <td class="px-5 py-12 text-center" colspan="6">
+                        <i class="mx-auto h-[22px] w-[22px] text-muted" data-lucide="search-x"></i>
+                        <p class="mt-2 text-sm font-medium" x-text="q.trim() !== '' ? 'No customers match “' + q.trim() + '”' : 'No ' + (type === 'All' ? '' : type + ' ') + 'customers yet'"></p>
+                        <p class="mt-0.5 text-xs text-muted" x-text="q.trim() !== '' ? 'Check the spelling or number, or register them as a new customer.' : 'Add a customer to see them here.'"></p>
+                        <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                          <button type="button" x-show="filtersActive" @click="resetFilters()" class="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-brand transition hover:bg-blush">Clear filters</button>
+                          <button type="button" @click="tahianOpenAddCustomer(q)" class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-semibold text-onbrand transition hover:bg-brand-deep">
+                            <i class="h-3.5 w-3.5" data-lucide="user-plus"></i> <span x-text="q.trim() !== '' ? 'Add as new customer' : 'Add Customer'"></span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <footer class="flex flex-col gap-1 border-t border-line px-4 py-3.5 text-[13px] sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:text-sm">
+                <span class="flex flex-wrap items-center gap-x-3 gap-y-1" aria-live="polite">
+                  <span>Showing <span class="font-semibold tabular-nums" x-text="filteredRows.length"></span> of <span class="tabular-nums" x-text="rows.length"></span> customers</span>
+                  <button type="button" x-show="filtersActive" @click="resetFilters()" class="font-semibold text-brand underline-offset-2 hover:underline">Clear filters</button>
+
+                </span>
+                <span class="hidden sm:inline text-muted">Click a row to open the customer profile</span>
+              </footer>
+            </section>
+
+            <!-- Keep uncertain order links visible without crowding the directory. -->
+            <details x-show="unlinked.length > 0" class="rounded-lg border border-line bg-surface px-4 py-3 text-sm">
+              <summary class="cursor-pointer font-medium text-ochre focus-visible:rounded focus-visible:outline-brand">
+                <span class="ml-1" x-text="unlinked.length + (unlinked.length === 1 ? ' order needs a customer match' : ' orders need customer matches')"></span>
+              </summary>
+              <p class="mt-2 text-muted">These orders are excluded from customer order counts and measurement history until their customer records can be confirmed. Check the name and mobile number before linking them.</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <template x-for="id in unlinked" :key="id">
+                  <a :href="tahianOrderDetailUrl({ id: id })" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-medium text-brand hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40">
+                    <span x-text="id"></span><i class="h-3.5 w-3.5" data-lucide="chevron-right"></i>
+                  </a>
+                </template>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <!-- Add Customer: one shared modal, defined in app.js -->
+        <tahian-customer-modal></tahian-customer-modal>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    /* ------------------------------------------------------------------
+      CUSTOMERS DIRECTORY (demo)
+
+      - Customers are NOT stored on this page. They come from the shared
+        customer records in app.js (tahianGetCustomers).
+      - Adding a customer uses the shared <tahian-customer-modal> (app.js).
+        It saves the customer, shows the success message and sends a
+        "tahian-customer-added" event. This page only reacts to that event:
+        it reloads the list and highlights the new row.
+      - Order counts and measurement status are worked out from the shared
+        orders (tahianGetOrders) every time the list loads. Nothing is hardcoded.
+      - Registration only asks for type, name and mobile number. Measurements are
+        added later through Customer Profile and Create Order.
+      - Each row opens customer-profile.html?id=C-0001.
+      - The list is re-read when the page opens, when it is restored by Back,
+        and when another tab changes the saved customers or orders.
+      ------------------------------------------------------------------ */
+    function customersPage() {
+      return {
+        rows: [],
+        unlinked: [],
+        q: '',
+        type: 'All',
+        typeTabs: ['All', 'Individual', 'Bulk'],
+
+        // After registering
+        highlightId: '',
+
+        init() {
+          this.load();
+          // Ready to type on a computer. Phones are left alone so the keyboard does not pop up.
+          if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
+            this.$nextTick(() => this.$refs.search && this.$refs.search.focus());
+          }
+        },
+
+        // Re-read the shared customers and orders (also runs when the page is restored by Back).
+        load() {
+          // Save customer IDs on older matched orders first, so renames never disconnect them.
+          tahianPersistOrderLinks();
+          const customers = tahianGetCustomers();
+          const links = tahianLinkOrdersToCustomers(customers, tahianGetOrders());
+          this.rows = customers.map((customer) => {
+            const linked = links.byCustomer[customer.id] || [];
+            return {
+              ...customer,
+              initials: this.initials(customer.name),
+              orderCount: linked.length,
+              measurementStatus: tahianCustomerMeasurementStatus(customer, linked)
+            };
+          });
+          this.unlinked = links.unlinked.map((order) => order.id);
+        },
+
+        /* ---------- display ---------- */
+        initials(name) {
+          const letters = name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('');
+          return letters || '?';
+        },
+        formatMobile(mobile) { return tahianFormatMobile(mobile) || 'No mobile'; },
+        profileUrl(customer) { return tahianCustomerProfileUrl(customer); },
+        open(customer) { window.location.assign(this.profileUrl(customer)); },
+        typeCount(value) {
+          return value === 'All' ? this.rows.length : this.rows.filter((customer) => customer.type === value).length;
+        },
+
+        /* ---------- search and filter ---------- */
+        get filtersActive() { return this.q.trim() !== '' || this.type !== 'All'; },
+        resetFilters() { this.q = ''; this.type = 'All'; },
+        get filteredRows() {
+          return this.rows.filter((customer) =>
+            (this.type === 'All' || customer.type === this.type) &&
+            tahianCustomerMatchesQuery(customer, this.q)
+          );
+        },
+
+        /* ---------- after a customer is registered (shared modal) ---------- */
+        onCustomerAdded(customer) {
+          if (!customer) return;
+          this.q = '';
+          this.type = 'All'; // so the new customer is always visible
+          this.load();
+          this.highlightId = customer.id;
+          this.$nextTick(() => {
+            const row = document.getElementById('customer-row-' + customer.id);
+            if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          });
+          setTimeout(() => { if (this.highlightId === customer.id) this.highlightId = ''; }, 4000);
+        }
+      };
+    }
+  </script>
+
+  <script>
+    lucide.createIcons();
+    document.addEventListener('alpine:initialized', () => {
+      Alpine.effect(() => { lucide.createIcons(); });
+    });
+  </script>
+
+  <!-- print job slip (the live, per-order slip is on order-detail.html) -->
+  <div class="hidden print:block" id="print-job-slip">
+    <div class="text-center border-b border-dashed border-black pb-3">
+      <h1 class="text-xl font-bold tracking-tight">TahiAN</h1>
+      <p class="font-semibold">Morsons HOME Industries</p>
+      <p>Poblacion, Iligan City</p>
+      <p class="mt-2 text-sm font-bold uppercase tracking-widest">Job Slip</p>
+    </div>
+    <div class="py-3 text-center">
+      <p>Open an order and use “Job Slip” to print its slip.</p>
+    </div>
+  </div>
+</body>
+</html>
