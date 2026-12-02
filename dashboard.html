@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TahiAN | Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // TahiAN design tokens for Tailwind (inline config, no extra files)
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          canvas: '#F7F3EF', sidebar: '#FCFAF7', surface: '#FFFDFA',
+          brand: { DEFAULT: '#733E50', deep: '#542B3A' },
+          onbrand: '#FFFAF3', onbrandmuted: '#EBD8DF',
+          ink: '#34232B', muted: '#807279', line: '#E8DEDA', stitch: '#CBB7B7',
+          blush: '#F1E6E6', rosebg: '#F7E6E8', wine: '#933D50', moss: '#365C46',
+          sage: '#EDF3EC', sand: '#FBF0DF', ochre: '#845927', avatar: '#EEE5DC'
+        },
+        fontFamily: {
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          display: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+          logo: ['"Bricolage Grotesque"', 'Inter', 'sans-serif']
+        },
+        boxShadow: { card: '0 2px 12px rgba(54,26,36,.05)' }
+      }
+    }
+  };
+</script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500&family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="styles.css" rel="stylesheet"/>
+<script src="app.js"></script>
+</head>
+<body class="flex h-[100dvh] overflow-hidden bg-canvas font-sans text-sm text-ink antialiased sm:text-[15px]" x-data="tahianApp('dashboard', null, { requireLogin: true })">
+
+<!-- APP SHELL: sidebar (drawer below lg) + workspace -->
+<div class="flex min-w-0 flex-1 print:hidden" x-cloak x-show="loggedIn" x-data="{ menu: false }" @keydown.escape.window="menu = false">
+
+  <!-- SIDEBAR: one shared definition in app.js (TAHIAN_NAV_ITEMS) -->
+  <tahian-sidebar></tahian-sidebar>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex min-w-0 flex-1 flex-col overflow-y-auto">
+    <header class="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-line bg-sidebar px-4 sm:gap-3 sm:px-6 lg:h-[88px] lg:px-8">
+      <button type="button" @click="menu = true" class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-surface text-brand transition hover:bg-blush lg:hidden" aria-label="Open menu" aria-controls="sidebar" :aria-expanded="menu">
+        <i class="h-5 w-5" data-lucide="menu"></i>
+      </button>
+      <label class="relative min-w-0 max-w-md flex-1">
+        <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="search"></i>
+        <input class="h-10 w-full rounded-lg border border-line bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-ink/70 focus:outline-none focus:ring-2 focus:ring-brand/40" type="text" placeholder="Client, order, or Fabric ID" aria-label="Search clients, orders, or fabric IDs"/>
+      </label>
+      <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+        <div class="hidden text-sm leading-tight sm:block"><div class="font-semibold" x-text="userName || 'Guest'">Guest</div><div class="text-xs" x-text="userRole || 'Not signed in'">Not signed in</div></div>
+        <div class="grid h-9 w-9 place-items-center rounded-full bg-blush text-brand"><i class="h-4 w-4" data-lucide="user"></i></div>
+        <button type="button" @click="logout()" aria-label="Log out" class="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-sm font-medium text-brand shadow-sm transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-3.5">
+          <i class="h-4 w-4" data-lucide="log-out"></i><span class="hidden sm:inline">Log out</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-[1500px] px-4 pb-8 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+      <!-- SCREEN: Dashboard -->
+      <div x-cloak x-show="currentTab === 'dashboard'" class="space-y-4 lg:space-y-5">
+
+        <!-- Page header -->
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p class="text-xs font-medium sm:text-sm">Home / Overview</p>
+            <h1 class="mt-0.5 font-display text-3xl font-semibold leading-tight text-brand-deep sm:text-4xl">Dashboard</h1>
+            <div class="mt-1.5 h-0.5 w-40 bg-[repeating-linear-gradient(90deg,#D4B0BC_0_6px,transparent_6px_10px)]"></div>
+          </div>
+          <button type="button" @click="tahianOpenAddCustomer()" class="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-line bg-surface px-4 text-sm font-medium text-brand shadow-sm transition hover:bg-blush focus-visible:ring-2 focus-visible:ring-brand/40 sm:self-auto">
+            <i class="h-4 w-4" data-lucide="user-plus"></i> Add Customer
+          </button>
+        </div>
+
+        <!-- KPI cards -->
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <section class="relative rounded-xl border border-brand bg-brand p-3.5 text-onbrand shadow-card sm:p-4">
+            <h2 class="pr-9 text-[13px] font-medium leading-tight sm:text-sm">Active Orders</h2>
+            <span class="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-lg bg-brand-deep sm:right-4 sm:top-4"><i class="h-4 w-4" data-lucide="clock"></i></span>
+            <p class="mt-2 text-3xl font-medium leading-none tabular-nums sm:text-[34px]">15</p>
+            <p class="mt-1.5 text-xs text-onbrandmuted">Orders</p>
+          </section>
+          <section class="relative rounded-xl border border-line bg-surface p-3.5 shadow-card sm:p-4">
+            <h2 class="pr-9 text-[13px] font-medium leading-tight sm:text-sm">Due Today</h2>
+            <span class="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-lg bg-canvas text-brand sm:right-4 sm:top-4"><i class="h-4 w-4" data-lucide="calendar-clock"></i></span>
+            <p class="mt-2 text-3xl font-medium leading-none tabular-nums text-brand-deep sm:text-[34px]">1</p>
+            <p class="mt-1.5 text-xs">0 overdue</p>
+          </section>
+          <section class="relative rounded-xl border border-line bg-surface p-3.5 shadow-card sm:p-4">
+            <h2 class="pr-9 text-[13px] font-medium leading-tight sm:text-sm">Ready for Pickup</h2>
+            <span class="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-lg bg-canvas text-brand sm:right-4 sm:top-4"><i class="h-4 w-4" data-lucide="package-check"></i></span>
+            <p class="mt-2 text-3xl font-medium leading-none tabular-nums text-brand-deep sm:text-[34px]">2</p>
+            <p class="mt-1.5 text-xs">₱600 to collect</p>
+          </section>
+          <section class="relative rounded-xl border border-line bg-blush p-3.5 shadow-card sm:p-4">
+            <h2 class="pr-9 text-[13px] font-medium leading-tight sm:text-sm">Low Stock Materials</h2>
+            <span class="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-lg bg-rosebg text-wine sm:right-4 sm:top-4"><i class="h-4 w-4" data-lucide="alert-triangle"></i></span>
+            <p class="mt-2 text-3xl font-medium leading-none tabular-nums text-brand-deep sm:text-[34px]">3</p>
+            <p class="mt-1.5 text-xs font-medium text-wine">At or below threshold</p>
+          </section>
+        </div>
+
+        <!-- Production overview + CTA -->
+        <div class="grid gap-4 lg:grid-cols-2 lg:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <section class="rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5">
+            <h2 class="font-display text-2xl font-semibold leading-7 text-brand-deep">Production Overview</h2>
+            <p class="text-[13px] sm:text-sm">Recent orders overview</p>
+            <div class="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:gap-8">
+              <div class="relative h-32 w-32 shrink-0 rounded-full bg-[conic-gradient(#FFFDFA_0_.8%,#733E50_.8%_49.2%,#FFFDFA_49.2%_50.8%,#365C46_50.8%_99.2%,#FFFDFA_99.2%_100%)]" role="img" aria-label="2 recent orders: 1 in progress, 1 ready">
+                <div class="absolute inset-4 grid place-content-center rounded-full bg-surface text-center text-xs leading-4">
+                  <b class="text-3xl font-normal leading-9 text-brand-deep">2</b>recent orders
+                </div>
+              </div>
+              <div class="flex w-full min-w-0 flex-1 flex-col">
+                <div class="flex items-center gap-3 border-b border-line py-2.5">
+                  <span class="h-2 w-2 shrink-0 rounded-full bg-brand"></span>
+                  <span class="flex-1 font-medium">In Progress</span>
+                  <span class="text-lg font-medium tabular-nums text-brand-deep">1</span>
+                </div>
+                <div class="flex items-center gap-3 py-2.5">
+                  <span class="h-2 w-2 shrink-0 rounded-full bg-moss"></span>
+                  <span class="flex-1 font-medium">Ready</span>
+                  <span class="text-lg font-medium tabular-nums text-brand-deep">1</span>
+                </div>
+                <p class="mt-1 text-xs">Showing 2 recent orders, not all production.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="grid overflow-hidden rounded-xl bg-brand-deep shadow-card sm:grid-cols-[minmax(0,1fr)_minmax(0,38%)]">
+            <div class="relative flex flex-col gap-3 p-5 text-onbrand sm:p-6 sm:after:absolute sm:after:bottom-4 sm:after:right-2 sm:after:top-4 sm:after:w-px sm:after:bg-[repeating-linear-gradient(to_bottom,#CBB7B7_0_5px,transparent_5px_12px)]">
+              <h2 class="font-display text-3xl font-semibold leading-[1.1] sm:text-[34px]">Create a<br class="hidden sm:inline"/> New Order</h2>
+              <p class="max-w-xs text-sm text-onbrandmuted">Start a tailoring order and capture your customer’s requirements.</p>
+              <button type="button" @click="currentTab = 'create_order'" class="mt-1 inline-flex h-10 items-center gap-2 self-start rounded-lg bg-onbrand px-4 text-sm font-semibold text-brand-deep transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-onbrand/60 sm:mt-auto">
+                <i class="h-4 w-4" data-lucide="plus"></i> Create Order
+              </button>
+            </div>
+            
+            <div
+            class="hidden min-h-[120px] bg-[#6a3a4a] bg-cover bg-center sm:block"
+            style="background-image: url('assets/dashboard-fabric.png');"
+            role="img"
+            aria-label="Maroon fabric with a measuring tape">
+            </div>
+
+          </section>
+        </div>
+
+        <!-- Recent orders + pickups -->
+        <div class="grid gap-4 lg:gap-5 xl:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)]">
+          <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+            <header class="flex items-center gap-3 p-4 sm:px-5">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blush text-brand"><i class="h-[17px] w-[17px]" data-lucide="clipboard-list"></i></span>
+              <div class="min-w-0 flex-1">
+                <h2 class="font-display text-2xl font-semibold leading-7 text-brand-deep">Recent Orders</h2>
+                <p class="truncate text-[13px] sm:text-sm">Recent orders across all stages</p>
+              </div>
+              <a href="#" @click.prevent="currentTab = 'orders'" class="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand hover:text-brand-deep">View all <i class="h-4 w-4" data-lucide="chevron-right"></i></a>
+            </header>
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse text-sm">
+                <thead>
+                  <tr class="h-10 bg-canvas text-left text-[13px] font-semibold text-brand">
+                    <th class="whitespace-nowrap px-4 font-semibold sm:pl-5">Order ID</th>
+                    <th class="whitespace-nowrap px-3 font-semibold">Customer</th>
+                    <th class="hidden whitespace-nowrap px-3 font-semibold md:table-cell">Garment Type</th>
+                    <th class="hidden whitespace-nowrap px-3 font-semibold sm:table-cell">Due Date</th>
+                    <th class="whitespace-nowrap px-3 font-semibold">Stage</th>
+                    <th class="whitespace-nowrap px-3 font-semibold">Payment</th>
+                    <th class="hidden whitespace-nowrap px-3 font-semibold lg:table-cell">Assigned To</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr @click="currentTab = 'order_details'" class="cursor-pointer whitespace-nowrap transition hover:bg-blush/40 [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-line">
+                    <td class="px-4 py-3.5 font-semibold tabular-nums sm:pl-5">ORD 1042</td>
+                    <td class="px-3 py-3.5 font-medium">Maria Santos</td>
+                    <td class="hidden px-3 md:table-cell"><span class="inline-flex items-center gap-2"><i class="h-3.5 w-3.5 text-muted" data-lucide="shirt"></i> Uniform</span></td>
+                    <td class="hidden px-3 text-brand sm:table-cell">Today</td>
+                    <td class="px-3"><span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sand pl-2.5 pr-3 text-xs font-medium text-ochre sm:text-[13px]"><i class="h-3 w-3" data-lucide="clock"></i> In Progress</span></td>
+                    <td class="px-3"><span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-rosebg pl-2.5 pr-3 text-xs font-medium text-wine sm:text-[13px]"><i class="h-3 w-3" data-lucide="circle-dashed"></i> Unpaid</span></td>
+                    <td class="hidden px-3 lg:table-cell"><span class="inline-flex items-center gap-2 font-medium"><span class="grid h-7 w-7 place-items-center rounded-full bg-avatar text-xs font-semibold text-brand ring-1 ring-inset ring-sky-200">R</span> Robert</span></td>
+                  </tr>
+                  <tr @click="currentTab = 'order_details'" class="cursor-pointer whitespace-nowrap transition hover:bg-blush/40">
+                    <td class="px-4 py-3.5 font-semibold tabular-nums sm:pl-5">ORD 1041</td>
+                    <td class="px-3 py-3.5 font-medium">Daniel Migz</td>
+                    <td class="hidden px-3 md:table-cell"><span class="inline-flex items-center gap-2"><i class="h-3.5 w-3.5 text-muted" data-lucide="shirt"></i> School Uniform</span></td>
+                    <td class="hidden px-3 text-brand sm:table-cell">Today</td>
+                    <td class="px-3"><span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 text-xs font-medium text-moss sm:text-[13px]"><i class="h-3 w-3" data-lucide="package-check"></i> Ready</span></td>
+                    <td class="px-3"><span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 text-xs font-medium text-moss sm:text-[13px]"><i class="h-3 w-3" data-lucide="check-circle-2"></i> Paid</span></td>
+                    <td class="hidden px-3 lg:table-cell"><span class="inline-flex items-center gap-2 font-medium"><span class="grid h-7 w-7 place-items-center rounded-full bg-avatar text-xs font-semibold text-brand ring-1 ring-inset ring-violet-200">A</span> Ana</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5">
+            <h2 class="font-display text-2xl font-semibold leading-7 text-brand-deep">Upcoming Pickups</h2>
+            <p class="mt-0.5 border-b border-line pb-3 text-[13px] sm:text-sm">2 ready for pickup · 1 order shown</p>
+            <div class="mt-3 flex items-start gap-3">
+              <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blush text-sm font-semibold text-brand">DM</span>
+              <div class="min-w-0 flex-1">
+                <div class="truncate font-semibold">Daniel Migz</div>
+                <div class="truncate text-[13px] sm:text-sm">School Uniform · ORD 1041</div>
+              </div>
+              <span class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 text-xs font-medium text-moss sm:text-[13px]"><i class="h-3 w-3" data-lucide="package-check"></i> Ready</span>
+            </div>
+            <div class="mt-3 flex items-center gap-2 rounded-lg bg-[#F3E8E9] px-3 py-2 text-[13px] font-medium text-[#542D3D] sm:text-sm">
+              <i class="h-4 w-4 shrink-0 text-[#713D4A]" data-lucide="calendar-clock"></i> Pickup date unavailable
+            </div>
+            <p class="mt-auto pt-3 text-[13px] sm:text-sm">Other ready order: details unavailable.</p>
+          </section>
+        </div>
+      </div>
+
+      <!-- Add Customer: one shared modal, defined in app.js -->
+      <tahian-customer-modal></tahian-customer-modal>
+    </main>
+  </div>
+</div>
+
+<script>
+  lucide.createIcons();
+  document.addEventListener('alpine:initialized', () => {
+    Alpine.effect(() => { lucide.createIcons(); });
+  });
+</script>
+
+<!-- print job slip (unchanged) -->
+<div class="hidden print:block" id="print-job-slip">
+  <div class="text-center border-b border-dashed border-black pb-3">
+    <h1 class="text-xl font-bold tracking-tight">TahiAN</h1>
+    <p class="font-semibold">Morsons HOME Industries</p>
+    <p>Poblacion, Iligan City</p>
+    <p class="mt-2 text-sm font-bold uppercase tracking-widest">Job Slip</p>
+  </div>
+  <div class="py-3 border-b border-dashed border-black">
+    <p class="text-center text-lg font-bold">ORD 1043</p>
+    <dl class="mt-2 space-y-1">
+      <div class="flex justify-between gap-3"><dt>Garment</dt><dd class="font-semibold text-right">School Polo</dd></div>
+      <div class="flex justify-between gap-3"><dt>Order date</dt><dd class="text-right">Oct 28, 2026</dd></div>
+      <div class="flex justify-between gap-3"><dt>Due date</dt><dd class="font-semibold text-right">Oct 28, 2026</dd></div>
+    </dl>
+  </div>
+  <div class="py-3 border-b border-dashed border-black">
+    <h2 class="mb-2 font-bold uppercase">Customer &amp; Assignment</h2>
+    <dl class="space-y-1">
+      <div class="flex justify-between gap-3"><dt>Customer</dt><dd class="font-semibold text-right">Lance Sacay</dd></div>
+      <div class="flex justify-between gap-3"><dt>Mobile</dt><dd class="text-right">09116912544</dd></div>
+      <div class="flex justify-between gap-3"><dt>Assigned tailor</dt><dd class="font-semibold text-right">Robert</dd></div>
+    </dl>
+  </div>
+  <div class="py-3 border-b border-dashed border-black">
+    <h2 class="mb-2 font-bold uppercase">Measurements — Inches</h2>
+    <table class="w-full">
+      <tbody>
+        <tr><td class="py-0.5">Shoulder</td><td class="text-right font-semibold">17</td><td class="pl-4">Chest</td><td class="text-right font-semibold">38</td></tr>
+        <tr><td class="py-0.5">Length</td><td class="text-right font-semibold">28</td><td class="pl-4">Sleeve</td><td class="text-right font-semibold">9</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="py-3 border-b border-dashed border-black">
+    <h2 class="mb-2 font-bold uppercase">Payment</h2>
+    <dl class="space-y-1">
+      <div class="flex justify-between gap-3"><dt>Total</dt><dd>PHP 2,800</dd></div>
+      <div class="flex justify-between gap-3"><dt>Amount paid</dt><dd>PHP 1,500</dd></div>
+      <div class="flex justify-between gap-3 pt-1 font-bold"><dt>Balance</dt><dd>PHP 1,300</dd></div>
+    </dl>
+  </div>
+  <div class="py-3 border-b border-dashed border-black">
+    <h2 class="font-bold uppercase">Tailoring Notes</h2>
+    <div class="h-6 border-b border-black"></div>
+    <div class="h-6 border-b border-black"></div>
+  </div>
+  <div class="pt-3 text-center">
+    <img alt="QR code placeholder — not scannable" class="block mx-auto w-20 h-20" height="80" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Crect x='1' y='1' width='98' height='98' fill='white' stroke='black' stroke-dasharray='4 3'/%3E%3Ctext x='50' y='46' text-anchor='middle' font-family='Arial' font-size='18'%3EQR%3C/text%3E%3Ctext x='50' y='63' text-anchor='middle' font-family='Arial' font-size='10'%3EPLACEHOLDER%3C/text%3E%3C/svg%3E" width="80"/>
+    <p class="mt-1 text-[9px]">QR placeholder — not scannable</p>
+    <p class="mt-3">Please present this slip when collecting your order.</p>
+    <p class="mt-1 font-semibold">Thank you!</p>
+  </div>
+</div>
+</body>
+</html>

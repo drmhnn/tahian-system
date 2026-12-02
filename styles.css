@@ -1,0 +1,36 @@
+
+    body { font-family: 'Inter', sans-serif; }
+    [x-cloak] { display: none !important; }
+
+    @media print {
+  @page { size: auto; margin: 6mm; }
+
+  html, body {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+
+  body > :not(#print-job-slip) { display: none !important; }
+
+  #print-job-slip {
+    display: block !important;
+    width: 3in;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 4mm;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    line-height: 1.4;
+    break-inside: avoid;
+  }
+}
+
+  
