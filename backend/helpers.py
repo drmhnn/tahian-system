@@ -56,15 +56,12 @@ def late_text(due_date, today):
     return str(days) + (" day late" if days == 1 else " days late")
 
 
-# Detailed production stages. The Kanban shows the first three under "In Progress".
+# The three production stages (the only ones that exist): In Progress -> Ready for Pickup -> Claimed.
 STAGE_LABELS = {
-    "cutting": "Cutting",
-    "sewing": "Sewing",
-    "fitting": "Fitting",
+    "in_progress": "In Progress",
     "ready": "Ready for Pickup",
     "claimed": "Claimed",
 }
-IN_PROGRESS_STAGES = ("cutting", "sewing", "fitting")
 
 
 # The sidebar. "roles" says who sees each link; "prefix" marks the link as the current
@@ -88,3 +85,25 @@ def nav_items_for(role):
 def home_endpoint_for(role):
     """The first page a user sees after signing in."""
     return "tailor_work.index" if role == "tailor" else "dashboard.index"
+
+
+def inches(value):
+    """17.00 -> '17', 17.50 -> '17.5'. Empty for None."""
+    if value is None:
+        return ""
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def cust_id(number):
+    """12 -> 'C-0012' (the customer code shown on screen)."""
+    return "C-%04d" % number
+
+
+def stock_status(quantity, minimum):
+    """'out' when nothing is left, 'low' at or below the minimum, otherwise 'in'."""
+    if quantity <= 0:
+        return "out"
+    if quantity <= minimum:
+        return "low"
+    return "in"

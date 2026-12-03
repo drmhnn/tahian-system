@@ -54,8 +54,8 @@ INSERT INTO public.orders
     (1039, 2, NULL, NULL, 2, 'PE Uniform', 30, 'Demo bulk order', 15000, 'claimed', false, '2026-10-01', '2026-10-05', '2026-10-05'),
     (1040, 3, 2, 4, 2, 'Pants', 1, 'Demo straight cut', 900, 'claimed', false, '2026-10-10', '2026-10-20', '2026-10-20'),
     (1041, 5, 2, NULL, 2, 'School Uniform', 1, 'Demo pickup', 1800, 'ready', false, '2026-10-21', '2026-10-28', NULL),
-    (1042, 4, 1, 3, 2, 'School Uniform', 1, 'Demo urgent order', 1500, 'sewing', true, '2026-10-20', '2026-10-28', NULL),
-    (1043, 1, 1, 2, 2, 'School Polo', 1, 'Demo tailoring instructions', 2800, 'cutting', false, '2026-10-28', '2026-10-28', NULL);
+    (1042, 4, 1, 3, 2, 'School Uniform', 1, 'Demo urgent order', 1500, 'in_progress', true, '2026-10-20', '2026-10-28', NULL),
+    (1043, 1, 1, 2, 2, 'School Polo', 1, 'Demo tailoring instructions', 2800, 'in_progress', false, '2026-10-28', '2026-10-28', NULL);
 
 INSERT INTO public.payments (payment_id, order_id, recorded_by, amount, payment_method, payment_kind, payment_date) VALUES
     (1, 1039, 2, 7500, 'Cash', 'down_payment', '2026-10-01'),
@@ -81,16 +81,18 @@ FROM public.inventory_items ORDER BY item_id;
 
 -- Synthetic history: capture a baseline plus a few actual demo transitions.
 -- NULL previous_stage denotes a baseline, not evidence of an earlier transition.
-INSERT INTO public.order_stage_logs (log_id, order_id, user_id, previous_stage, new_stage, changed_at) VALUES
-    (1, 1039, 2, NULL, 'ready', '2026-10-05 09:00:00+08'),
-    (2, 1039, 2, 'ready', 'claimed', '2026-10-05 14:00:00+08'),
-    (3, 1040, 4, NULL, 'ready', '2026-10-20 09:00:00+08'),
-    (4, 1040, 2, 'ready', 'claimed', '2026-10-20 14:00:00+08'),
-    (5, 1041, 4, NULL, 'fitting', '2026-10-27 09:00:00+08'),
-    (6, 1041, 4, 'fitting', 'ready', '2026-10-28 09:00:00+08'),
-    (7, 1042, 3, NULL, 'cutting', '2026-10-20 09:00:00+08'),
-    (8, 1042, 3, 'cutting', 'sewing', '2026-10-27 09:00:00+08'),
-    (9, 1043, 2, NULL, 'cutting', '2026-10-28 08:00:00+08');
+-- The three demo orders that were made before the three-stage workflow keep their original detailed
+-- stage in the audit-only legacy_* columns (exactly what migration 002 does to an existing database).
+INSERT INTO public.order_stage_logs (log_id, order_id, user_id, previous_stage, new_stage, legacy_previous_stage, legacy_new_stage, changed_at) VALUES
+    (1, 1039, 2, NULL, 'ready', NULL, NULL, '2026-10-05 09:00:00+08'),
+    (2, 1039, 2, 'ready', 'claimed', NULL, NULL, '2026-10-05 14:00:00+08'),
+    (3, 1040, 4, NULL, 'ready', NULL, NULL, '2026-10-20 09:00:00+08'),
+    (4, 1040, 2, 'ready', 'claimed', NULL, NULL, '2026-10-20 14:00:00+08'),
+    (5, 1041, 4, NULL, 'in_progress', NULL, 'fitting', '2026-10-27 09:00:00+08'),
+    (6, 1041, 4, 'in_progress', 'ready', 'fitting', NULL, '2026-10-28 09:00:00+08'),
+    (7, 1042, 3, NULL, 'in_progress', NULL, 'cutting', '2026-10-20 09:00:00+08'),
+    (8, 1042, 3, 'in_progress', 'in_progress', 'cutting', 'sewing', '2026-10-27 09:00:00+08'),
+    (9, 1043, 2, NULL, 'in_progress', NULL, 'cutting', '2026-10-28 08:00:00+08');
 
 -- No real SMS sends or automatic material deductions are seeded.
 -- Keep both tables empty until the backend workflows are implemented.

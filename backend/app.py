@@ -14,7 +14,7 @@ import db
 import helpers
 import security
 from config import Config
-from views import auth, coming_soon, dashboard, tailor_work
+from views import auth, coming_soon, customers, dashboard, inventory, kanban, orders, tailor_work, tailors
 
 
 def create_app(test_config=None):
@@ -40,6 +40,11 @@ def create_app(test_config=None):
     app.register_blueprint(auth.bp)
     app.register_blueprint(dashboard.bp)
     app.register_blueprint(tailor_work.bp)
+    app.register_blueprint(customers.bp)
+    app.register_blueprint(orders.bp)
+    app.register_blueprint(kanban.bp)
+    app.register_blueprint(tailors.bp)
+    app.register_blueprint(inventory.bp)
     for page in coming_soon.blueprints:
         app.register_blueprint(page)
 
@@ -47,6 +52,8 @@ def create_app(test_config=None):
     app.jinja_env.filters["peso"] = helpers.peso
     app.jinja_env.filters["short_date"] = helpers.short_date
     app.jinja_env.filters["initials"] = helpers.initials
+    app.jinja_env.filters["inches"] = helpers.inches
+    app.jinja_env.filters["cust_id"] = helpers.cust_id
     app.jinja_env.globals["csrf_token"] = security.csrf_token
     app.jinja_env.globals["stage_labels"] = helpers.STAGE_LABELS
     app.jinja_env.globals["static_url"] = static_url

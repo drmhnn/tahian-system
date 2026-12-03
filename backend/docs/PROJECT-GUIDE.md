@@ -21,8 +21,17 @@
 | `helpers.py` | Manila business date, peso format, due-date state, the sidebar link list. |
 | `views/auth.py` | `/login` and `/logout`. |
 | `views/dashboard.py` | Dashboard figures from SQL. |
-| `views/tailor_work.py` | The tailor's own orders. |
-| `views/coming_soon.py` | Temporary pages until each module is built. Delete when replaced. |
+| `views/customers.py` | Customer list, profile, edit, measurement history, search. |
+| `views/orders.py` | Orders list, create order, details, payments, assign tailor, Rush, job slip, and the stage endpoint. |
+| `views/kanban.py` | The three-column board and its sort rules. |
+| `views/tailor_work.py` | The tailor's own orders and the Mark Ready button. |
+| `views/tailors.py` | Manage Tailors (Owner only). |
+| `views/inventory.py` | Materials, restock, adjust, stock history. |
+| `views/coming_soon.py` | Temporary page for Reports only. Delete when Reports is built. |
+| `rules.py` | Every form check (names, phone, money, measurements, stock quantities) in one place. |
+| `measurements.py` | Versioned measurements: `save_new_version`, `find_current`, `same_values`, `history_for_customer`. |
+| `payments.py` | `get_balance` and `add_payment`. |
+| `production.py` | The three stages and the ONE function that changes a stage: `change_stage()`. |
 | `templates/` | `base.html` (head), `layout.html` (shell), `_sidebar.html`, `_header.html`, `_macros.html`, one file per page. |
 | `static/` | `tahian.css` (generated Tailwind), `app.js` (icons only), fonts, logo, Alpine, Lucide. |
 | `tailwind/` | Source for the generated stylesheet (`styles.css`, `theme.js`). Authored, not generated. |
@@ -42,3 +51,22 @@
 - **Parameterized SQL.** Values are passed separately (`WHERE username = %s`, `(username,)`), never pasted into the SQL text.
 - **Balances.** Balance = `total_price` minus the sum of payment rows. No balance column exists to get out of date.
 - **Transactions.** psycopg starts a transaction on the first query; `commit()` saves it; closing without commit undoes it.
+
+## The Phase 2 ideas to explain
+
+- **Three stages, one function.** `STAGES = ["in_progress", "ready", "claimed"]` (`production.py`). Kanban buttons, drag-and-drop, Order Details and the
+  Tailor workspace all POST to `/orders/<id>/stage`, which calls `change_stage()`. Because there is only one place, the rules cannot differ between screens,
+  and the future QR scan will use the same function.
+- **What `change_stage()` does, in order:** lock the order row (`SELECT ... FOR UPDATE`) → ignore a repeat of the same `request_id` →
+  refuse if the order is no longer in the stage the page showed (`expected_stage`, protects against two people clicking) → allow only one step
+  forward or back → check the person's permission (`user_may_move`) → if claiming with a balance, ask for confirmation → set or clear `claimed_date` →
+  write the history row → commit.
+- **Permissions by role (`user_may_move`).** Tailor: own order, In Progress → Ready only. Staff: any one step except undoing a claim. Owner: any one step.
+- **Measurement versions.** `save_new_version` locks the customer, marks the old record not current, inserts a new one. An order stores `measurement_id`,
+  so old orders keep the exact numbers they were made with.
+- **Balance** is never stored: `get_balance` = total minus the sum of payments, calculated after locking the order. This also blocks overpayment.
+- **Inventory.** `write_change` updates the quantity and inserts the stock log row in the same transaction. `stock_status` gives out / low / in.
+  Database CHECK rules also refuse negative stock and fractional pieces, so the rules hold even if the code is wrong.
+- **Legacy history.** Old Cutting/Sewing/Fitting rows were converted to In Progress; the original word is kept in `legacy_*` audit columns that the app never reads as a stage.
+- **Pages with pop-ups** use Alpine.js (`x-data`) and send forms with `postForm()` in `static/app.js`; the server replies with JSON (`ok`, `errors`) and ALWAYS re-checks everything.
+- **Tests** (`tests/`) use the Flask test client against a real PostgreSQL database and delete the rows they create (`clean_db` fixture).

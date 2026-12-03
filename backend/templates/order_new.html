@@ -1,0 +1,271 @@
+{% extends "layout.html" %}
+{% block title %}Create Order{% endblock %}
+
+{% block content %}
+{% set after_register = 'event' %}
+<div x-data='orderForm({{ {"garments": garment_map, "fieldSets": field_sets, "customer": customer, "today": today.isoformat(), "searchUrl": url_for("customers.search_json"), "saveUrl": url_for("orders.create")} | tojson | forceescape }})'
+     @customer-added.window="pick($event.detail)" class="space-y-4 lg:space-y-5">
+  <div>
+    <p class="text-xs font-medium sm:text-sm"><a href="{{ url_for('orders.index') }}" class="hover:text-ink hover:underline">Orders</a> / New order</p>
+    <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">Create Order</h1>
+  </div>
+
+  <form x-ref="form" @submit.prevent="review()" novalidate autocomplete="off" class="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
+    <div class="space-y-4 lg:col-span-2 lg:space-y-5">
+
+      {# ---------- 1. Customer #}
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="co-customer-title">
+        <header class="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-accent"><i class="h-[17px] w-[17px]" data-lucide="user-round"></i></span>
+          <h2 id="co-customer-title" class="text-base font-semibold text-ink">Customer Information</h2>
+        </header>
+        <div class="space-y-3 p-4 sm:p-5">
+          <input type="hidden" name="customer_id" :value="customer ? customer.id : ''"/>
+          <template x-if="customer">
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas px-3.5 py-3">
+              <div class="min-w-0">
+                <p class="font-semibold" x-text="customer.name"></p>
+                <p class="text-[13px] tabular-nums text-muted" x-text="customer.code + ' · ' + customer.mobile + ' · ' + customer.type"></p>
+              </div>
+              <button type="button" @click="clearCustomer()" class="h-9 shrink-0 rounded-lg border border-line px-3 text-sm font-semibold text-accent hover:bg-soft">Change</button>
+            </div>
+          </template>
+          <div x-show="!customer" class="relative" @click.outside="listOpen = false">
+            <label for="co-customer-search" class="mb-1.5 block text-sm font-semibold text-ink">Find a customer <span class="text-wine">*</span></label>
+            <div class="relative">
+            <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-accent" data-lucide="search"></i>
+            <input id="co-customer-search" type="search" x-model="search" @input.debounce.200ms="find()" @focus="find()" @keydown.escape="listOpen = false"
+                   placeholder="Name, mobile number or customer ID" autocomplete="off" role="combobox" :aria-expanded="listOpen"
+                   :class="errors.customer_id ? 'border-wine' : 'border-line focus:border-brand'"
+                   class="h-11 w-full rounded-lg border bg-surface pl-9 pr-3 text-base focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+            </div>
+            <ul x-show="listOpen" x-cloak class="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-line bg-surface shadow-lg" role="listbox">
+              <template x-for="c in results" :key="c.id">
+                <li><button type="button" role="option" @click="pick(c)" class="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-soft">
+                  <span class="min-w-0"><span class="block truncate font-medium" x-text="c.name"></span><span class="block text-[13px] tabular-nums text-muted" x-text="c.code + ' · ' + c.mobile"></span></span>
+                  <span class="shrink-0 rounded-full bg-soft px-2 py-0.5 text-xs font-medium" x-text="c.type"></span></button></li>
+              </template>
+              <li x-show="results.length === 0" class="px-3.5 py-3 text-sm text-muted">No customer found.</li>
+              <li class="border-t border-line"><button type="button" @click="listOpen = false; $dispatch('add-customer', { name: search })" class="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-sm font-semibold text-accent hover:bg-soft"><i class="h-4 w-4" data-lucide="user-plus"></i> Add a new customer</button></li>
+            </ul>
+          </div>
+          <p class="text-[13px] font-medium text-wine" role="alert" x-show="errors.customer_id" x-text="errors.customer_id"></p>
+        </div>
+      </section>
+
+      {# ---------- 2. Garment details #}
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="co-garment-title">
+        <header class="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-accent"><i class="h-[17px] w-[17px]" data-lucide="shirt"></i></span>
+          <h2 id="co-garment-title" class="text-base font-semibold text-ink">Garment Details</h2>
+        </header>
+        <div class="space-y-4 p-4 sm:p-5">
+          {% include "_garment_picker.html" %}
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label for="co-quantity" class="mb-1.5 block text-sm font-semibold text-ink">Quantity <span class="text-wine">*</span></label>
+              <input id="co-quantity" name="quantity" type="number" inputmode="numeric" min="1" max="10000" step="1" x-model="quantity"
+                     :class="errors.quantity ? 'border-wine' : 'border-line focus:border-brand'"
+                     class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+              <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.quantity" x-text="errors.quantity"></p>
+            </div>
+            <div>
+              <label for="co-tailor" class="mb-1.5 block text-sm font-semibold text-ink">Assigned Tailor</label>
+              <div class="relative">
+                <select id="co-tailor" name="tailor_id" class="h-11 w-full cursor-pointer appearance-none rounded-lg border border-line bg-surface pl-3.5 pr-9 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+                  <option value="">Leave unassigned</option>
+                  {% for t in tailors %}<option value="{{ t.tailor_id }}">{{ t.full_name }}</option>{% endfor %}
+                </select>
+                <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="chevron-down"></i>
+              </div>
+              <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.tailor_id" x-text="errors.tailor_id"></p>
+            </div>
+          </div>
+
+          <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-line px-3.5 py-3">
+            <input type="checkbox" name="is_rush" x-model="rush" class="mt-0.5 h-4 w-4 shrink-0 accent-brand"/>
+            <span><span class="block text-sm font-semibold">Rush order</span><span class="block text-[13px] text-muted">Rush orders are shown first on the production board.</span></span>
+          </label>
+
+          <div>
+            <label for="co-due" class="mb-1.5 block text-sm font-semibold text-ink">Promised Pickup Date <span class="text-wine">*</span></label>
+            <input id="co-due" name="due_date" type="date" x-model="dueDate" :min="today" :max="maxDue"
+                   :class="errors.due_date ? 'border-wine' : 'border-line focus:border-brand'"
+                   class="h-11 w-full rounded-lg border bg-surface px-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent/50 sm:max-w-xs sm:text-[15px]"/>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <span class="text-[13px] text-muted">Quick pick:</span>
+              <template x-for="q in quick" :key="q.days">
+                <button type="button" @click="dueDate = addDays(q.days)" :class="dueDate === addDays(q.days) ? 'border-brand bg-soft text-ink' : 'border-line bg-surface text-accent hover:bg-soft'"
+                        class="h-9 rounded-lg border px-3 text-sm font-semibold transition focus-visible:ring-2 focus-visible:ring-accent/60" x-text="q.label"></button>
+              </template>
+            </div>
+            <p class="mt-1.5 text-[13px] font-medium text-wine" role="alert" x-show="errors.due_date" x-text="errors.due_date"></p>
+          </div>
+
+          <div>
+            <label for="co-notes" class="mb-1.5 block text-sm font-semibold text-ink">Design Notes <span class="font-normal text-muted">(optional)</span></label>
+            <textarea id="co-notes" name="design_notes" x-model="notes" rows="3" maxlength="500" placeholder="Fit, fabric, embroidery or other instructions for the tailor"
+                      class="w-full resize-y rounded-lg border border-line bg-surface px-3.5 py-2.5 text-base placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"></textarea>
+            <p class="mt-1 text-right text-[13px] tabular-nums text-muted" x-text="notes.length + ' / 500'"></p>
+            <p class="text-[13px] font-medium text-wine" x-show="errors.design_notes" x-text="errors.design_notes"></p>
+          </div>
+        </div>
+      </section>
+
+      {# ---------- 3. Measurements #}
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="co-measure-title">
+        <header class="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-accent"><i class="h-[17px] w-[17px]" data-lucide="ruler"></i></span>
+          <div class="min-w-0">
+            <h2 id="co-measure-title" class="text-base font-semibold text-ink">Measurements <span class="text-wine" x-show="!bulk">*</span></h2>
+            <p class="text-[13px]" x-text="bulk ? 'Optional for bulk orders. Fill in every box, or leave them all empty.' : 'Reuse a saved record, or enter new measurements in inches.'"></p>
+          </div>
+        </header>
+        <div class="space-y-4 p-4 sm:p-5">
+          <p class="rounded-lg bg-soft px-3 py-2.5 text-sm" x-show="!customer">Choose a customer first to see their saved measurements.</p>
+          <div x-show="customer && records.length > 0" x-cloak>
+            <label for="co-record" class="mb-1.5 block text-sm font-semibold text-ink">Saved Measurements</label>
+            <div class="relative">
+              <select id="co-record" x-model="recordIndex" @change="useRecord(records[recordIndex] || null)" class="h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-line bg-surface pl-3.5 pr-9 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+                <option value="">Enter new measurements</option>
+                <template x-for="(r, i) in records" :key="r.id"><option :value="i" x-text="r.garment + (r.size ? ' · size ' + r.size : '') + ' — recorded ' + r.date"></option></template>
+              </select>
+              <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="chevron-down"></i>
+            </div>
+            <p class="mt-1.5 text-[13px] text-muted">If you change a number, it is saved as a new version. Earlier orders keep their original measurements.</p>
+          </div>
+          <div x-show="bulk">
+            <label for="co-size" class="mb-1.5 block text-sm font-semibold text-ink">Size <span class="font-normal text-muted">(optional, e.g. M, L, 14)</span></label>
+            <input id="co-size" name="size_label" type="text" maxlength="30" class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:max-w-xs sm:text-[15px]"/>
+            <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.size_label" x-text="errors.size_label"></p>
+          </div>
+          {% include "_measure_inputs.html" %}
+        </div>
+      </section>
+    </div>
+
+    {# ---------- Payment sidebar #}
+    <aside>
+      <section class="rounded-xl border border-line bg-surface lg:sticky" aria-labelledby="co-pay-title">
+        <header class="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-accent"><i class="h-[17px] w-[17px]" data-lucide="wallet"></i></span>
+          <h2 id="co-pay-title" class="text-base font-semibold text-ink">Payment</h2>
+        </header>
+        <div class="space-y-4 p-4 sm:p-5">
+          <div>
+            <label for="co-total" class="mb-1.5 block text-sm font-semibold text-ink">Total Price (₱) <span class="text-wine">*</span></label>
+            <input id="co-total" name="total_price" type="number" inputmode="decimal" min="0.01" step="0.01" x-model="total" placeholder="0.00"
+                   :class="errors.total_price ? 'border-wine' : 'border-line focus:border-brand'"
+                   class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+            <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.total_price" x-text="errors.total_price"></p>
+          </div>
+          <div>
+            <label for="co-down" class="mb-1.5 block text-sm font-semibold text-ink">Down Payment (₱) <span class="font-normal text-muted">(optional)</span></label>
+            <input id="co-down" name="down_payment" type="number" inputmode="decimal" min="0.01" step="0.01" x-model="down" placeholder="0.00"
+                   :class="errors.down_payment ? 'border-wine' : 'border-line focus:border-brand'"
+                   class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+            <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.down_payment" x-text="errors.down_payment"></p>
+          </div>
+          <div>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">Payment method</span>
+            <input type="hidden" name="payment_method" :value="method"/>
+            <div class="grid grid-cols-2 gap-1 rounded-lg bg-soft p-1">
+              {% for m in methods %}
+              <button type="button" @click="method = '{{ m }}'" :class="method === '{{ m }}' ? 'bg-surface text-ink ring-1 ring-line' : 'text-muted hover:text-ink'" class="h-10 rounded-md text-sm font-medium transition">{{ m }}</button>
+              {% endfor %}
+            </div>
+          </div>
+          <dl class="space-y-2 border-t border-line pt-3 text-sm">
+            <div class="flex justify-between gap-3"><dt>Total</dt><dd class="font-medium tabular-nums" x-text="totalOk ? money(totalNumber) : '—'"></dd></div>
+            <div class="flex justify-between gap-3"><dt>Down payment</dt><dd class="font-medium tabular-nums" x-text="money(downNumber)"></dd></div>
+            <div class="flex justify-between gap-3 border-t border-line pt-2"><dt class="font-semibold text-ink">Remaining Balance</dt><dd class="text-base font-bold tabular-nums text-accent" x-text="totalOk ? money(Math.max(totalNumber - downNumber, 0)) : '—'"></dd></div>
+          </dl>
+          <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert" x-show="message" x-cloak x-text="message"></p>
+          <button type="submit" class="button-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold"><i class="h-4 w-4" data-lucide="clipboard-check"></i> Review Order</button>
+        </div>
+      </section>
+    </aside>
+  </form>
+
+  {# ---------- Review pop-up #}
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" x-cloak x-show="reviewing" @click.self="reviewing = false" @keydown.escape.window="reviewing = false">
+    <div class="max-h-full w-full max-w-md overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="co-review-title">
+      <h2 id="co-review-title" class="font-sans text-lg font-semibold text-ink">Review Order</h2>
+      <p class="mt-0.5 text-sm text-muted">Check the details, then create the order.</p>
+      <dl class="mt-4 space-y-2 text-sm">
+        <div class="flex justify-between gap-3"><dt class="text-muted">Customer</dt><dd class="text-right font-medium" x-text="customer ? customer.name : ''"></dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-muted">Garment</dt><dd class="text-right font-medium" x-text="(garment === 'Other / Custom' ? customName : garment) + ' × ' + quantity"></dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-muted">Pickup date</dt><dd class="font-medium" x-text="dueDate"></dd></div>
+        <div class="flex justify-between gap-3" x-show="rush"><dt class="text-muted">Priority</dt><dd class="font-semibold text-wine">Rush</dd></div>
+        <div class="flex justify-between gap-3 border-t border-line pt-2"><dt class="text-muted">Total price</dt><dd class="font-medium tabular-nums" x-text="money(totalNumber)"></dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-muted">Down payment</dt><dd class="font-medium tabular-nums" x-text="money(downNumber) + ' (' + method + ')'"></dd></div>
+        <div class="flex justify-between gap-3 border-t border-line pt-2"><dt class="font-semibold">Remaining balance</dt><dd class="font-bold tabular-nums text-accent" x-text="money(Math.max(totalNumber - downNumber, 0))"></dd></div>
+      </dl>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button type="button" @click="reviewing = false" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Back</button>
+        <button type="button" @click="create()" :disabled="saving" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:opacity-50" x-text="saving ? 'Creating…' : 'Create Order'"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include "_customer_modal.html" %}
+
+<script>
+  // Alpine state for Create Order. It starts from measurementForm() (garment + measurement boxes) and adds the rest.
+  // The SERVER re-checks every value; this only helps the person fill the form in.
+  function orderForm(config) {
+    const form = measurementForm(config.garments, config.fieldSets, '');
+    const extras = {
+      customer: config.customer, search: '', results: [], listOpen: false, recordIndex: '', reviewing: false, bulk: false,
+      quantity: 1, rush: false, notes: '', total: '', down: '', method: 'Cash', dueDate: '', today: config.today,
+      quick: [{ label: '3 days', days: 3 }, { label: '1 week', days: 7 }, { label: '2 weeks', days: 14 }, { label: '1 month', days: 30 }],
+      init() { if (this.customer) this.loadRecords(); this.fillFrom(null); },
+      get maxDue() { return this.addDays(366); },
+      get totalNumber() { return parseFloat(this.total) || 0; },
+      get totalOk() { return this.totalNumber > 0; },
+      get downNumber() { return parseFloat(this.down) || 0; },
+      addDays(days) {
+        const d = new Date(this.today + 'T00:00:00'); d.setDate(d.getDate() + days);
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      },
+      money(n) { return '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
+      async find() {
+        const response = await fetch(config.searchUrl + '?q=' + encodeURIComponent(this.search));
+        if (response.ok) { this.results = await response.json(); this.listOpen = true; }
+      },
+      pick(c) {
+        this.customer = c; this.listOpen = false; this.search = ''; delete this.errors.customer_id;
+        this.loadRecords();
+      },
+      clearCustomer() { this.customer = null; this.records = []; this.recordIndex = ''; this.bulk = false; this.fillFrom(null); },
+      async loadRecords() {
+        this.bulk = this.customer.type === 'Bulk'; this.recordIndex = ''; this.records = [];
+        if (this.bulk) return;
+        const response = await fetch('/customers/' + this.customer.id + '/measurements.json');
+        if (response.ok) { this.records = await response.json(); this.garmentChanged(); }
+      },
+      review() {
+        this.errors = {}; this.message = '';
+        if (!this.customer) this.errors.customer_id = 'Choose a customer or add a new one.';
+        if (!this.totalOk) this.errors.total_price = 'Enter the total price (more than zero).';
+        if (!this.dueDate) this.errors.due_date = 'Choose the promised pickup date.';
+        if (Object.keys(this.errors).length) { this.message = 'Please fix the highlighted fields.'; return; }
+        this.reviewing = true;
+      },
+      async create() {
+        if (this.saving) return;
+        this.saving = true;
+        const result = await postForm(config.saveUrl, new FormData(this.$refs.form));
+        this.saving = false;
+        if (result.status === 422) { this.reviewing = false; this.errors = result.data.errors || {}; this.message = 'Please fix the highlighted fields.'; return; }
+        if (!result.data.ok) { this.reviewing = false; this.message = result.data.message || 'The order could not be saved.'; return; }
+        window.location.assign(result.data.redirect);
+      },
+    };
+    // Copy the getters and methods onto the measurementForm object without evaluating them.
+    return Object.defineProperties(form, Object.getOwnPropertyDescriptors(extras));
+  }
+</script>
+{% endblock %}

@@ -6,11 +6,7 @@
   {% elif order.stage == 'ready' %}
   <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 whitespace-nowrap font-medium text-moss text-[13px]"><i class="h-3 w-3" data-lucide="package-check"></i> Ready for Pickup</span>
   {% else %}
-  {# Cutting, Sewing and Fitting are all "In Progress"; the exact stage is written underneath. #}
-  <div class="flex flex-col items-start gap-1 py-1.5">
-    <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sand pl-2.5 pr-3 whitespace-nowrap font-medium text-ochre text-[13px]"><i class="h-3 w-3" data-lucide="clock"></i> In Progress</span>
-    <span class="text-[13px] leading-4 text-muted">{{ stage_labels[order.stage] }}</span>
-  </div>
+  <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sand pl-2.5 pr-3 whitespace-nowrap font-medium text-ochre text-[13px]"><i class="h-3 w-3" data-lucide="clock"></i> In Progress</span>
   {% endif %}
   {% if order.is_rush and order.stage != 'claimed' %}
   <span class="mt-1 inline-flex h-6 items-center rounded-full bg-rosebg px-2 text-xs font-semibold text-wine">Rush</span>
@@ -25,5 +21,23 @@
     <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-rosebg pl-2.5 pr-3 font-medium text-wine text-[13px]"><i class="h-3 w-3" data-lucide="circle-dashed"></i> Unpaid</span>
     <span class="text-[13px] leading-4 tabular-nums font-medium text-wine">{{ order.balance | peso }} remaining</span>
   </div>
+  {% endif %}
+{% endmacro %}
+
+{# A button that moves an order to another stage. It is a small form that posts to the ONE stage endpoint.
+   warn_unpaid=true makes it open the "unpaid balance" pop-up (the parent Alpine scope needs a claimOpen variable). #}
+{% macro stage_button(order, target, label, icon, request_id, next_url, primary=false, warn_unpaid=false) %}
+  {% set look = 'button-primary px-4 font-semibold' if primary else 'border border-line bg-surface px-3 font-semibold text-accent hover:bg-soft' %}
+  {% if warn_unpaid %}
+  <button type="button" @click="claimOpen = true" class="inline-flex h-9 items-center justify-center gap-2 rounded-lg text-sm transition focus-visible:ring-2 focus-visible:ring-accent/60 {{ look }}"><i class="h-4 w-4" data-lucide="{{ icon }}"></i> {{ label }}</button>
+  {% else %}
+  <form method="post" action="{{ url_for('orders.move', order_id=order.order_id) }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+    <input type="hidden" name="new_stage" value="{{ target }}"/>
+    <input type="hidden" name="expected_stage" value="{{ order.stage }}"/>
+    <input type="hidden" name="request_id" value="{{ request_id }}"/>
+    <input type="hidden" name="next" value="{{ next_url }}"/>
+    <button type="submit" class="inline-flex h-9 items-center justify-center gap-2 rounded-lg text-sm transition focus-visible:ring-2 focus-visible:ring-accent/60 {{ look }}"><i class="h-4 w-4" data-lucide="{{ icon }}"></i> {{ label }}</button>
+  </form>
   {% endif %}
 {% endmacro %}

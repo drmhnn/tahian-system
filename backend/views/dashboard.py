@@ -10,7 +10,7 @@ bp = Blueprint("dashboard", __name__)
 # Each order row also carries what has been paid so far (sum of its payment records).
 # Balance = total price - payments. No balance is stored in the database.
 ORDER_ROWS_SQL = """
-    SELECT o.order_id, o.garment_type, o.stage, o.is_rush, o.due_date, o.order_date,
+    SELECT o.order_id, o.garment_type, o.stage, o.tailor_id, o.is_rush, o.due_date, o.order_date, o.claimed_date, o.quantity,
            o.total_price, c.full_name AS customer_name, t.full_name AS tailor_name,
            o.total_price - coalesce(p.paid, 0) AS balance
     FROM orders o
@@ -40,7 +40,7 @@ def index():
     today = business_today()
 
     counts = query_one(
-        """SELECT count(*) FILTER (WHERE stage IN ('cutting', 'sewing', 'fitting')) AS in_progress,
+        """SELECT count(*) FILTER (WHERE stage = 'in_progress') AS in_progress,
                   count(*) FILTER (WHERE stage = 'ready') AS ready,
                   count(*) FILTER (WHERE due_date = %s) AS due_today,
                   count(*) FILTER (WHERE due_date < %s) AS overdue

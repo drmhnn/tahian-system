@@ -1,0 +1,129 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import stage_badge, payment_badge %}
+{% block title %}Orders{% endblock %}
+
+{% block content %}
+{% set f = filters %}
+<div class="space-y-4 lg:space-y-5">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <p class="text-xs font-medium sm:text-sm">Orders / All orders</p>
+      <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">Orders</h1>
+    </div>
+    <div class="flex items-center gap-2 self-start sm:self-auto">
+      <button type="button" @click="$dispatch('add-customer', { name: '' })" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-accent transition hover:bg-soft focus-visible:ring-2 focus-visible:ring-accent/60">
+        <i class="h-4 w-4" data-lucide="user-plus"></i> Add Customer
+      </button>
+      <a href="{{ url_for('orders.new') }}" class="button-primary inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-semibold sm:px-5">
+        <i class="h-4 w-4" data-lucide="plus"></i> New Order
+      </a>
+    </div>
+  </div>
+
+  <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
+    <div class="flex flex-col gap-3 p-4 sm:px-5">
+      {# Stage tabs are plain links, so the filter lives in the address bar. #}
+      <div class="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-canvas p-1" aria-label="Filter by stage">
+        {% for value, label in tabs %}
+        {% set count = counts.total if value == 'All' else counts[value] %}
+        {% set on = f.stage == value %}
+        <a href="{{ url_for('orders.index', stage=None if value == 'All' else value, due=f.due if f.due != 'any' else None, pay=f.pay if f.pay != 'any' else None, tailor=f.tailor if f.tailor != 'all' else None, sort=f.sort if f.sort != 'default' else None, q=f.q or None) }}"
+           {% if on %}aria-current="true"{% endif %}
+           class="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition sm:px-4 {% if on %}bg-brand font-semibold text-ink{% else %}font-medium text-ink hover:bg-soft{% endif %}">
+          {{ label }}
+          <span class="inline-grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums {% if on %}bg-sidebar text-white{% else %}bg-soft text-accent{% endif %}">{{ count }}</span>
+        </a>
+        {% endfor %}
+      </div>
+
+      <form method="get" class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:flex xl:items-center">
+        {% if f.stage != 'All' %}<input type="hidden" name="stage" value="{{ f.stage }}"/>{% endif %}
+        <div class="relative col-span-2 sm:col-span-4 xl:col-span-1 xl:min-w-0 xl:flex-1">
+          <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-accent" data-lucide="search"></i>
+          <input type="search" name="q" value="{{ f.q }}" autocomplete="off" placeholder="Search by order ID or customer name" aria-label="Search orders by order ID or customer name"
+                 class="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50"/>
+        </div>
+        {% macro pick(name, label, options, current, width) %}
+        <div class="relative {{ width }}">
+          <select name="{{ name }}" aria-label="{{ label }}" @change="$el.form.submit()" class="h-10 w-full cursor-pointer appearance-none truncate rounded-lg border border-line bg-surface pl-3.5 pr-8 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50">
+            {% for value, text in options %}<option value="{{ value }}" {% if value|string == current|string %}selected{% endif %}>{{ text }}</option>{% endfor %}
+          </select>
+          <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-accent" data-lucide="chevron-down"></i>
+        </div>
+        {% endmacro %}
+        {{ pick('due', 'Filter by due date', [('any', 'Any due date'), ('today', 'Due today'), ('earlier', 'Earlier dates')], f.due, 'xl:w-44') }}
+        {{ pick('pay', 'Filter by payment', [('any', 'Any payment'), ('unpaid', 'Unpaid'), ('paid', 'Paid')], f.pay, 'xl:w-40') }}
+        {{ pick('tailor', 'Filter by tailor', tailor_choices, f.tailor, 'xl:w-40') }}
+        {{ pick('sort', 'Sort orders', [('default', 'Sort: Newest first'), ('urgent', 'Due date: most urgent'), ('latest', 'Due date: latest first')], f.sort, 'col-span-2 sm:col-span-4 xl:col-span-1 xl:w-48') }}
+        <noscript><button type="submit" class="h-10 rounded-lg border border-line px-3 text-sm">Apply</button></noscript>
+      </form>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse text-[15px]">
+        <caption class="sr-only">Orders. Select an order ID to open its details.</caption>
+        <thead>
+          <tr class="h-11 text-left text-[13px]">
+            <th scope="col" class="whitespace-nowrap px-4 sm:pl-5">Order ID</th>
+            <th scope="col" class="whitespace-nowrap px-3">Customer</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 md:table-cell">Garment Type</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 sm:table-cell">Due Date</th>
+            <th scope="col" class="whitespace-nowrap px-3">Stage</th>
+            <th scope="col" class="whitespace-nowrap px-3">Payment</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 lg:table-cell">Assigned To</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {% for o in orders %}
+          {% set open_order = o.stage != 'claimed' %}
+          <tr class="group h-[68px] whitespace-nowrap transition hover:bg-soft/70 focus-within:bg-soft/70">
+            <td class="px-4 font-semibold tabular-nums sm:pl-5 {% if open_order and o.due_state == 'overdue' %}shadow-[inset_4px_0_0_var(--wine)]{% elif open_order and o.due_state == 'today' %}shadow-[inset_4px_0_0_var(--brand)]{% endif %}">
+              <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" aria-label="Open order {{ o.order_id }} for {{ o.customer_name }}" class="rounded text-ink underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">ORD {{ o.order_id }}</a>
+            </td>
+            <td class="px-3">
+              <div class="font-medium">{{ o.customer_name }}</div>
+              <div class="text-[13px] sm:hidden {% if open_order and o.due_state == 'overdue' %}font-semibold text-wine{% else %}text-muted{% endif %}">{{ o.garment_type }} · {{ o.late if open_order and o.due_state == 'overdue' else o.due_date | short_date }}</div>
+            </td>
+            <td class="hidden px-3 md:table-cell">{{ o.garment_type }}</td>
+            <td class="hidden px-3 sm:table-cell">
+              {% if open_order and o.due_state == 'overdue' %}
+              <div class="flex items-center gap-2">
+                <span class="font-semibold text-wine">{{ o.due_date | short_date }}</span>
+                <span class="inline-flex h-7 items-center gap-1 rounded-full bg-rosebg px-2 text-[13px] font-semibold text-wine"><i class="h-3 w-3" data-lucide="alert-circle"></i><span>{{ o.late }}</span></span>
+              </div>
+              {% elif open_order and o.due_state == 'today' %}
+              <span class="inline-flex h-7 items-center gap-1 rounded-full bg-soft px-2.5 text-[13px] font-semibold text-ink"><i class="h-3 w-3" data-lucide="calendar-clock"></i> Due today</span>
+              {% else %}{{ o.due_date | short_date }}{% endif %}
+            </td>
+            <td class="px-3">{{ stage_badge(o) }}</td>
+            <td class="px-3">{{ payment_badge(o) }}</td>
+            <td class="hidden px-3 lg:table-cell">{% if o.tailor_name %}<span class="font-medium">{{ o.tailor_name }}</span>{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td class="px-5 py-12 text-center" colspan="7">
+              <i class="mx-auto h-[22px] w-[22px] text-muted" data-lucide="search-x"></i>
+              <p class="mt-2 text-sm font-medium">No orders match these filters</p>
+              <p class="mt-0.5 text-[13px] text-muted">Try a different search or clear the filters.</p>
+              <a href="{{ url_for('orders.index') }}" class="mt-3 inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-accent transition hover:bg-soft">Clear filters</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="flex flex-col gap-2 border-t border-line px-4 py-3.5 text-[13px] sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:text-sm">
+      <span>Showing <span class="font-semibold tabular-nums">{{ orders | length }}</span> of <span class="tabular-nums">{{ total }}</span> orders{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</span>
+      {% if pages > 1 %}
+      <span class="flex gap-2">
+        {% set keep = {'stage': None if f.stage == 'All' else f.stage, 'due': f.due if f.due != 'any' else None, 'pay': f.pay if f.pay != 'any' else None, 'tailor': f.tailor if f.tailor != 'all' else None, 'sort': f.sort if f.sort != 'default' else None, 'q': f.q or None} %}
+        {% if page > 1 %}<a href="{{ url_for('orders.index', page=page - 1, **keep) }}" class="inline-flex h-9 items-center rounded-lg border border-line px-3 font-semibold text-accent hover:bg-soft">Previous</a>{% endif %}
+        {% if page < pages %}<a href="{{ url_for('orders.index', page=page + 1, **keep) }}" class="inline-flex h-9 items-center rounded-lg border border-line px-3 font-semibold text-accent hover:bg-soft">Next</a>{% endif %}
+      </span>
+      {% endif %}
+    </footer>
+  </section>
+</div>
+{% include "_customer_modal.html" %}
+{% endblock %}

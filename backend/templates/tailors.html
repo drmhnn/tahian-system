@@ -1,0 +1,160 @@
+{% extends "layout.html" %}
+{% block title %}Tailor Management{% endblock %}
+
+{% block content %}
+<div class="space-y-4 lg:space-y-5" x-data="tailorPage()" @keydown.escape.window="formOpen = false; confirmId = null">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <p class="text-xs font-medium sm:text-sm">Management / Tailors</p>
+      <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">Tailor Management</h1>
+    </div>
+    <button type="button" @click="show(null)" class="button-primary inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg px-4 text-sm font-semibold sm:self-auto"><i class="h-4 w-4" data-lucide="user-plus"></i> Add Tailor</button>
+  </div>
+
+  <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface" aria-label="Tailor directory">
+    <div class="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:px-5">
+      <form method="get" class="relative min-w-0 flex-1">
+        {% if status != 'All' %}<input type="hidden" name="status" value="{{ status }}"/>{% endif %}
+        <i class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="search"></i>
+        <input type="search" name="q" value="{{ q }}" placeholder="Search by name, contact number, or Tailor ID..." aria-label="Search tailors by name, contact number, or Tailor ID"
+               class="h-11 w-full rounded-lg border border-line bg-surface pl-10 pr-3.5 text-base placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+      </form>
+      <div class="inline-flex shrink-0 gap-1 rounded-lg bg-canvas p-1" role="group" aria-label="Filter by status">
+        {% for option in ['All', 'Active', 'Inactive'] %}
+        <a href="{{ url_for('tailors.index', q=q or None, status=None if option == 'All' else option) }}" {% if status == option %}aria-current="true"{% endif %}
+           class="inline-flex h-9 flex-1 items-center justify-center rounded-md px-3.5 text-sm font-medium transition sm:flex-none {% if status == option %}bg-surface text-ink ring-1 ring-line{% else %}text-muted hover:text-ink{% endif %}">{{ option }}</a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse text-[15px]">
+        <caption class="sr-only">Tailors</caption>
+        <thead>
+          <tr class="h-10 text-left text-[13px]">
+            <th scope="col" class="whitespace-nowrap px-4 sm:pl-5">Full Name</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 sm:table-cell">Tailor ID</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 md:table-cell">Contact Number</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 lg:table-cell">Open orders</th>
+            <th scope="col" class="whitespace-nowrap px-3">Status</th>
+            <th scope="col" class="whitespace-nowrap px-4 text-right sm:pr-5">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {% for t in tailors %}
+          <tr class="transition hover:bg-soft {{ '' if t.is_active else 'text-muted' }}">
+            <td class="px-4 py-3 sm:pl-5">
+              <div class="flex items-center gap-3">
+                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-soft text-xs font-semibold text-accent" aria-hidden="true">{{ t.full_name | initials }}</span>
+                <div class="min-w-0">
+                  <div class="truncate font-semibold {{ 'text-ink' if t.is_active }}">{{ t.full_name }}</div>
+                  <div class="text-[13px] md:hidden"><span class="tabular-nums sm:hidden">T-{{ '%03d' % t.tailor_id }}</span>{% if t.contact %}<span class="sm:hidden"> · </span><span class="tabular-nums">{{ format_mobile(t.contact) }}</span>{% endif %}</div>
+                  {% if t.username %}<div class="text-[13px] text-muted">Login: {{ t.username }}</div>{% endif %}
+                </div>
+              </div>
+            </td>
+            <td class="hidden whitespace-nowrap px-3 tabular-nums sm:table-cell">T-{{ '%03d' % t.tailor_id }}</td>
+            <td class="hidden whitespace-nowrap px-3 tabular-nums md:table-cell">{% if t.contact %}{{ format_mobile(t.contact) }}{% else %}<span class="text-muted">Not provided</span>{% endif %}</td>
+            <td class="hidden px-3 tabular-nums lg:table-cell">{{ t.open_orders }}</td>
+            <td class="px-3">
+              <span class="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full pl-2.5 pr-3 text-[13px] font-medium {% if t.is_active %}bg-sage text-moss{% else %}bg-soft text-muted{% endif %}">
+                <span class="h-1.5 w-1.5 rounded-full {{ 'bg-moss' if t.is_active else 'bg-muted' }}"></span>{{ 'Active' if t.is_active else 'Inactive' }}
+              </span>
+            </td>
+            <td class="px-4 py-3 sm:pr-5">
+              <div class="flex items-center justify-end gap-2">
+                <button type="button" @click="show({{ {'id': t.tailor_id, 'name': t.full_name, 'contact': format_mobile(t.contact) if t.contact else '', 'user_id': (t.user_id | string) if t.user_id else ''} | tojson | forceescape }})" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-semibold text-accent hover:bg-soft"><i class="h-3.5 w-3.5" data-lucide="pencil"></i> Edit</button>
+                {% if t.is_active %}
+                <button type="button" @click="confirmId = {{ t.tailor_id }}" class="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm font-semibold text-wine hover:bg-rosebg">Deactivate</button>
+                {% else %}
+                <form method="post" action="{{ url_for('tailors.status', tailor_id=t.tailor_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/><input type="hidden" name="active" value="yes"/>
+                  <button type="submit" class="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm font-semibold text-accent hover:bg-soft">Activate</button></form>
+                {% endif %}
+              </div>
+              {# Deactivate confirmation #}
+              {% if t.is_active %}
+              <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4 text-ink" x-cloak x-show="confirmId === {{ t.tailor_id }}" @click.self="confirmId = null">
+                <div class="w-full max-w-md space-y-3 rounded-t-2xl border border-line bg-surface p-5 text-left shadow-lg sm:rounded-2xl sm:p-6" role="alertdialog" aria-modal="true">
+                  <h3 class="font-sans text-lg font-semibold">Deactivate {{ t.full_name }}?</h3>
+                  <p class="text-sm">They will no longer appear when assigning new orders. Their past orders keep their name.</p>
+                  {% if t.open_orders %}<p class="rounded-lg bg-sand px-3 py-2 text-sm font-medium text-ochre">{{ t.full_name }} still has {{ t.open_orders }} open {{ 'order' if t.open_orders == 1 else 'orders' }}. Reassign {{ 'it' if t.open_orders == 1 else 'them' }} from Orders or the Kanban board.</p>{% endif %}
+                  <form method="post" action="{{ url_for('tailors.status', tailor_id=t.tailor_id) }}" class="flex justify-end gap-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/><input type="hidden" name="active" value="no"/>
+                    <button type="button" @click="confirmId = null" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+                    <button type="submit" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold">Deactivate</button>
+                  </form>
+                </div>
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="px-5 py-12 text-center"><i class="mx-auto h-[22px] w-[22px] text-muted" data-lucide="search-x"></i><p class="mt-2 text-sm font-medium">No tailors found</p></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <footer class="border-t border-line px-4 py-3.5 text-[13px] sm:px-5 sm:text-sm">{{ counts.active }} active of {{ counts.total }} tailors</footer>
+  </section>
+
+  {# ---------- add / edit pop-up #}
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" x-cloak x-show="formOpen" @click.self="formOpen = false">
+    <div class="max-h-full w-full max-w-md overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="tailor-form-title">
+      <form x-ref="form" @submit.prevent="save()" novalidate autocomplete="off" class="space-y-4">
+        <div class="flex items-center justify-between gap-3 border-b border-line pb-3">
+          <h2 id="tailor-form-title" class="font-sans text-lg font-semibold text-ink" x-text="id ? 'Edit Tailor' : 'Add Tailor'"></h2>
+          <button type="button" @click="formOpen = false" class="text-muted hover:text-ink" aria-label="Close"><i class="h-5 w-5" data-lucide="x"></i></button>
+        </div>
+        <div>
+          <label for="tailor-name" class="mb-1.5 block text-sm font-semibold text-ink">Full name <span class="text-wine">*</span></label>
+          <input id="tailor-name" name="name" type="text" maxlength="60" x-model="name" x-ref="nameInput" :class="errors.name ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.name" x-text="errors.name"></p>
+        </div>
+        <div>
+          <label for="tailor-contact" class="mb-1.5 block text-sm font-semibold text-ink">Contact number <span class="font-normal text-muted">(optional)</span></label>
+          <input id="tailor-contact" name="contact" type="tel" inputmode="tel" maxlength="20" x-model="contact" placeholder="09XX XXX XXXX" :class="errors.contact ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.contact" x-text="errors.contact"></p>
+        </div>
+        <div>
+          <label for="tailor-account" class="mb-1.5 block text-sm font-semibold text-ink">Login account <span class="font-normal text-muted">(optional)</span></label>
+          <select id="tailor-account" name="user_id" x-model="userId" class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+            <option value="">No login account</option>
+            {% for a in accounts %}<option value="{{ a.user_id }}">{{ a.full_name }} ({{ a.username }})</option>{% endfor %}
+          </select>
+          <p class="mt-1.5 text-[13px] text-muted">A tailor signs in to see only their own orders. Accounts already used by another tailor are refused. Create the account first with scripts/create_user.py.</p>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.user_id" x-text="errors.user_id"></p>
+        </div>
+        <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" x-show="message" x-cloak x-text="message"></p>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" @click="formOpen = false" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+          <button type="submit" :disabled="saving" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:opacity-50" x-text="saving ? 'Saving…' : 'Save Tailor'"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Alpine state for the Add / Edit Tailor pop-up. The SERVER checks everything again.
+  function tailorPage() {
+    return {
+      formOpen: false, confirmId: null, saving: false, id: null, name: '', contact: '', userId: '', errors: {}, message: '',
+      show(tailor) {
+        this.id = tailor ? tailor.id : null; this.name = tailor ? tailor.name : ''; this.contact = tailor ? tailor.contact : ''; this.userId = tailor ? tailor.user_id : '';
+        this.errors = {}; this.message = ''; this.formOpen = true;
+        this.$nextTick(() => this.$refs.nameInput.focus());
+      },
+      async save() {
+        if (this.saving) return;
+        this.saving = true; this.errors = {}; this.message = '';
+        const url = this.id ? '/tailors/' + this.id + '/edit' : '/tailors/new';
+        const result = await postForm(url, new FormData(this.$refs.form));
+        this.saving = false;
+        if (result.status === 422) { this.errors = result.data.errors || {}; return; }
+        if (!result.data.ok) { this.message = result.data.message || 'The tailor could not be saved.'; return; }
+        window.location.assign(result.data.redirect);
+      },
+    };
+  }
+</script>
+{% endblock %}

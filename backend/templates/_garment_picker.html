@@ -1,0 +1,34 @@
+{# Garment select plus the "Other / Custom" name and template. Needs a measurementForm() scope and "errors". #}
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  <div>
+    <label class="mb-1.5 block text-sm font-semibold text-ink" for="garment_type">Garment type <span class="text-wine">*</span></label>
+    <div class="relative">
+      <select id="garment_type" name="garment_type" x-model="garment" @change="garmentChanged()"
+              class="h-11 w-full cursor-pointer appearance-none rounded-lg border border-line bg-surface pl-3.5 pr-9 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+        {% for name in garment_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+      </select>
+      <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="chevron-down"></i>
+    </div>
+    <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.garment_type" x-text="errors.garment_type"></p>
+  </div>
+  <div x-show="garment === 'Other / Custom'" x-cloak>
+    <label class="mb-1.5 block text-sm font-semibold text-ink" for="custom_garment">Garment name <span class="text-wine">*</span></label>
+    <input id="custom_garment" name="custom_garment" type="text" maxlength="100" x-model="customName" @change="garmentChanged()" placeholder="e.g. Choir Robe"
+           class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+    <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.custom_garment" x-text="errors.custom_garment"></p>
+  </div>
+</div>
+<div class="mt-4" x-show="garment === 'Other / Custom'" x-cloak>
+  <label class="mb-1.5 block text-sm font-semibold text-ink" for="custom_category">Measurements needed <span class="text-wine">*</span></label>
+  <div class="relative sm:max-w-xs">
+    <select id="custom_category" name="custom_category" x-model="customCategory" @change="fillFrom(null)"
+            class="h-11 w-full cursor-pointer appearance-none rounded-lg border border-line bg-surface pl-3.5 pr-9 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+      <option value="">Choose…</option>
+      <option value="upper">Upper body</option>
+      <option value="lower">Lower body</option>
+      <option value="both">Upper and lower body</option>
+    </select>
+    <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="chevron-down"></i>
+  </div>
+  <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors.custom_category" x-text="errors.custom_category"></p>
+</div>

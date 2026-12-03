@@ -1,0 +1,257 @@
+{% extends "layout.html" %}
+{% block title %}Inventory{% endblock %}
+
+{% block content %}
+{% macro qty(value, unit) %}{{ value | inches }} {{ unit }}{% endmacro %}
+<div class="space-y-4 lg:space-y-5" x-data="inventoryPage()" @keydown.escape.window="dialog = null">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <p class="text-xs font-medium sm:text-sm">Inventory / Materials</p>
+      <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">Inventory</h1>
+    </div>
+    <div class="flex items-center gap-2 self-start sm:self-auto">
+      <button type="button" @click="openAdd()" class="button-primary inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-semibold sm:px-5"><i class="h-4 w-4" data-lucide="plus"></i> Add Material</button>
+    </div>
+  </div>
+
+  <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
+    <div class="flex flex-col gap-3 p-4 sm:px-5">
+      <div class="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-canvas p-1" aria-label="Filter by category">
+        {% for value, label in [('All', 'All')] + categories.items() | list %}
+        {% set on = category == value %}
+        <a href="{{ url_for('inventory.index', category=None if value == 'All' else value, q=q or None, low='1' if low_only else None) }}" {% if on %}aria-current="true"{% endif %}
+           class="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition sm:px-4 {% if on %}bg-brand font-semibold text-ink{% else %}font-medium text-ink hover:bg-soft{% endif %}">
+          {{ label }}
+          <span class="inline-grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums {% if on %}bg-sidebar text-white{% else %}bg-soft text-accent{% endif %}">{{ total if value == 'All' else counts.get(value, 0) }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <form method="get" class="relative min-w-0 sm:flex-1">
+          {% if category != 'All' %}<input type="hidden" name="category" value="{{ category }}"/>{% endif %}
+          {% if low_only %}<input type="hidden" name="low" value="1"/>{% endif %}
+          <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-accent" data-lucide="search"></i>
+          <input type="search" name="q" value="{{ q }}" autocomplete="off" placeholder="Search by material, description, or location" aria-label="Search materials by name, description, or storage location"
+                 class="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50"/>
+        </form>
+        <a href="{{ url_for('inventory.index', category=None if category == 'All' else category, q=q or None, low=None if low_only else '1') }}" aria-pressed="{{ 'true' if low_only else 'false' }}"
+           class="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3.5 text-sm transition {% if low_only %}border-ochre bg-sand font-semibold text-ochre ring-1 ring-ochre/40{% else %}border-line bg-surface font-medium text-ink hover:bg-soft{% endif %}">
+          <i class="h-4 w-4 {{ 'text-ochre' if low_only else 'text-accent' }}" data-lucide="triangle-alert"></i> Low Stock Only
+          <span class="inline-grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums {% if low_count > 0 %}bg-sand text-ochre ring-1 ring-inset ring-ochre/30{% else %}bg-soft text-accent{% endif %}">{{ low_count }}</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse text-[15px]">
+        <caption class="sr-only">Materials in stock. Use Restock to add received supplies and Adjust to record the actual quantity on hand.</caption>
+        <thead>
+          <tr class="h-11 text-left text-[13px]">
+            <th scope="col" class="whitespace-nowrap px-4 sm:pl-5">Material</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 lg:table-cell">Category</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 lg:table-cell">Location</th>
+            <th scope="col" class="whitespace-nowrap px-3">Stock</th>
+            <th scope="col" class="whitespace-nowrap px-3">Status</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 xl:table-cell">Last Updated</th>
+            <th scope="col" class="whitespace-nowrap px-3 pr-4 text-right sm:pr-5">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {% for item in items %}
+          <tr class="transition hover:bg-soft/70 {% if item.status == 'low' %}shadow-[inset_4px_0_0_var(--brand)]{% elif item.status == 'out' %}shadow-[inset_4px_0_0_var(--wine)]{% endif %}" data-stock-status="{{ item.status }}">
+            <td class="whitespace-nowrap py-3.5 pl-4 pr-3 sm:pl-5">
+              <div class="text-base font-semibold text-ink">{{ item.name }}</div>
+              {% if item.specification %}<div class="text-[13px] text-muted">{{ item.specification }}</div>{% endif %}
+              <div class="text-[13px] text-muted lg:hidden">{{ categories[item.category] }}{% if item.location %} · {{ item.location }}{% endif %}</div>
+            </td>
+            <td class="hidden whitespace-nowrap px-3 lg:table-cell">{{ categories[item.category] }}</td>
+            <td class="hidden whitespace-nowrap px-3 lg:table-cell">{{ item.location or '—' }}</td>
+            <td class="whitespace-nowrap px-3">
+              <div class="text-lg font-semibold leading-6 tabular-nums {% if item.status == 'out' %}text-wine{% elif item.status == 'low' %}text-ochre{% endif %}">{{ qty(item.current_qty, item.unit) }}</div>
+              <div class="text-[13px] tabular-nums text-muted">Minimum {{ qty(item.min_threshold, item.unit) }}</div>
+            </td>
+            <td class="whitespace-nowrap px-3">
+              <span class="inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold {% if item.status == 'out' %}bg-rosebg text-wine{% elif item.status == 'low' %}bg-sand text-ochre{% else %}bg-sage text-moss{% endif %}">{{ {'out': 'Out of Stock', 'low': 'Low Stock', 'in': 'In Stock'}[item.status] }}</span>
+            </td>
+            <td class="hidden whitespace-nowrap px-3 xl:table-cell"><div>{{ item.last_updated | short_date }}</div></td>
+            <td class="whitespace-nowrap py-3.5 pl-3 pr-4 text-right sm:pr-5">
+              <div class="inline-flex items-center gap-2">
+                <button type="button" @click="openRestock({{ {'id': item.item_id, 'name': item.name, 'unit': item.unit, 'whole': item.unit in whole_units} | tojson | forceescape }})" aria-label="Restock {{ item.name }}"
+                        class="inline-flex h-9 items-center rounded-lg border border-brand bg-surface px-3 text-sm font-semibold text-accent transition hover:bg-brand hover:text-ink">Restock</button>
+                <button type="button" @click="openAdjust({{ {'id': item.item_id, 'name': item.name, 'unit': item.unit, 'whole': item.unit in whole_units, 'current': item.current_qty | inches} | tojson | forceescape }})" aria-label="Adjust stock of {{ item.name }}"
+                        class="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition hover:bg-soft">Adjust</button>
+                <a href="{{ url_for('inventory.index', item=item.item_id, category=None if category == 'All' else category, q=q or None, low='1' if low_only else None) }}#history" aria-label="Stock history of {{ item.name }}"
+                   class="inline-flex h-9 items-center rounded-lg px-2 text-sm font-semibold text-accent hover:bg-soft">History</a>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="px-5 py-12 text-center"><i class="mx-auto h-[22px] w-[22px] text-muted" data-lucide="package-search"></i><p class="mt-2 text-sm font-medium">No materials match</p><p class="mt-0.5 text-[13px] text-muted">Try another search or category, or turn off Low Stock Only.</p></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <footer class="border-t border-line px-4 py-3.5 text-[13px] sm:px-5 sm:text-sm">Showing <span class="font-semibold tabular-nums">{{ items | length }}</span> of <span class="tabular-nums">{{ total }}</span> materials</footer>
+  </section>
+
+  {# ---------- stock history #}
+  <section id="history" class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface" aria-labelledby="history-title">
+    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+      <h2 id="history-title" class="text-base font-semibold text-ink">Stock history{% if history_item and history %} · {{ history[0].item_name }}{% endif %}</h2>
+      {% if history_item %}<a href="{{ url_for('inventory.index') }}#history" class="text-sm font-semibold text-accent hover:underline">Show all materials</a>{% endif %}
+    </header>
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse text-sm">
+        <thead><tr class="h-10 text-left text-[13px]"><th scope="col" class="px-4 sm:pl-5">When</th><th scope="col" class="px-3">Material</th><th scope="col" class="px-3">Change</th><th scope="col" class="hidden px-3 sm:table-cell">Reason</th><th scope="col" class="hidden px-3 pr-4 md:table-cell">By</th></tr></thead>
+        <tbody class="divide-y divide-line">
+          {% for log in history %}
+          <tr class="h-12">
+            <td class="whitespace-nowrap px-4 tabular-nums sm:pl-5">{{ log.logged_at | short_date }}</td>
+            <td class="px-3 font-medium">{{ log.item_name }}</td>
+            <td class="whitespace-nowrap px-3 font-semibold tabular-nums {{ 'text-moss' if log.quantity_changed > 0 else ('text-wine' if log.quantity_changed < 0 else 'text-muted') }}">{{ '+' if log.quantity_changed > 0 }}{{ log.quantity_changed | inches }} {{ log.unit }}</td>
+            <td class="hidden px-3 sm:table-cell">{{ log.reason }}</td>
+            <td class="hidden whitespace-nowrap px-3 pr-4 md:table-cell">{{ log.user_name }}</td>
+          </tr>
+          {% else %}<tr><td colspan="5" class="px-5 py-8 text-center text-muted">No stock changes recorded yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <footer class="border-t border-line px-4 py-3 text-[13px] text-muted sm:px-5">Latest {{ history | length }} changes.</footer>
+  </section>
+
+  {# ---------- Add Material #}
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" x-cloak x-show="dialog === 'add'" @click.self="dialog = null">
+    <div class="max-h-full w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="add-title">
+      <form x-ref="addForm" @submit.prevent="send('/inventory/new', $refs.addForm)" novalidate autocomplete="off" class="space-y-4">
+        <div class="flex items-center justify-between gap-3 border-b border-line pb-3"><h2 id="add-title" class="font-sans text-lg font-semibold text-ink">Add Material</h2>
+          <button type="button" @click="dialog = null" class="text-muted hover:text-ink" aria-label="Close"><i class="h-5 w-5" data-lucide="x"></i></button></div>
+        <div>
+          <label for="inv-name" class="mb-1.5 block text-sm font-semibold text-ink">Material name <span class="text-wine">*</span></label>
+          <input id="inv-name" name="name" type="text" maxlength="120" :class="errors.name ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.name" x-text="errors.name"></p>
+        </div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label for="inv-category" class="mb-1.5 block text-sm font-semibold text-ink">Category <span class="text-wine">*</span></label>
+            <select id="inv-category" name="category" x-model="category" @change="suggestUnit()" :class="errors.category ? 'border-wine' : 'border-line'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+              <option value="">Choose category</option>
+              {% for value, label in categories.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.category" x-text="errors.category"></p>
+          </div>
+          <div>
+            <label for="inv-unit" class="mb-1.5 block text-sm font-semibold text-ink">Unit <span class="text-wine">*</span></label>
+            <select id="inv-unit" name="unit" x-model="unit" :class="errors.unit ? 'border-wine' : 'border-line'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+              <option value="">Choose unit</option>
+              {% for value, label in units.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.unit" x-text="errors.unit"></p>
+          </div>
+          <div>
+            <label for="inv-qty" class="mb-1.5 block text-sm font-semibold text-ink">Starting quantity <span class="text-wine">*</span></label>
+            <input id="inv-qty" name="quantity" type="text" :inputmode="whole ? 'numeric' : 'decimal'" maxlength="10" placeholder="0" :class="errors.quantity ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+            <p class="mt-1.5 text-[13px] text-muted" x-show="!errors.quantity">Available stock right now.</p>
+            <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.quantity" x-text="errors.quantity"></p>
+          </div>
+          <div>
+            <label for="inv-min" class="mb-1.5 block text-sm font-semibold text-ink">Minimum stock <span class="text-wine">*</span></label>
+            <input id="inv-min" name="minimum" type="text" :inputmode="whole ? 'numeric' : 'decimal'" maxlength="10" placeholder="0" :class="errors.minimum ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+            <p class="mt-1.5 text-[13px] text-muted" x-show="!errors.minimum">Warn at this quantity or below.</p>
+            <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.minimum" x-text="errors.minimum"></p>
+          </div>
+          <div>
+            <label for="inv-spec" class="mb-1.5 block text-sm font-semibold text-ink">Description <span class="font-normal text-muted">(optional)</span></label>
+            <input id="inv-spec" name="specification" type="text" maxlength="150" placeholder="e.g. White, 12 mm" class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+          </div>
+          <div>
+            <label for="inv-location" class="mb-1.5 block text-sm font-semibold text-ink">Storage location <span class="font-normal text-muted">(optional)</span></label>
+            <input id="inv-location" name="location" type="text" maxlength="100" placeholder="e.g. Rack A-1" class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+          </div>
+        </div>
+        <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" x-show="message" x-cloak x-text="message"></p>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" @click="dialog = null" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+          <button type="submit" :disabled="saving" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:opacity-50" x-text="saving ? 'Saving…' : 'Add Material'"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {# ---------- Restock #}
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" x-cloak x-show="dialog === 'restock'" @click.self="dialog = null">
+    <div class="w-full max-w-md rounded-t-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="restock-title">
+      <form x-ref="restockForm" @submit.prevent="send('/inventory/' + target.id + '/restock', $refs.restockForm)" novalidate autocomplete="off" class="space-y-4">
+        <h2 id="restock-title" class="font-sans text-lg font-semibold text-ink">Restock <span x-text="target ? target.name : ''"></span></h2>
+        <div>
+          <label for="inv-amount" class="mb-1.5 block text-sm font-semibold text-ink">Quantity received <span class="text-wine">*</span></label>
+          <div class="relative"><input id="inv-amount" name="amount" type="text" :inputmode="target && target.whole ? 'numeric' : 'decimal'" maxlength="10" :class="errors.amount ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-16 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="target ? target.unit : ''"></span></div>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.amount" x-text="errors.amount"></p>
+        </div>
+        <div>
+          <label for="inv-restock-note" class="mb-1.5 block text-sm font-semibold text-ink">Note <span class="font-normal text-muted">(optional)</span></label>
+          <input id="inv-restock-note" name="note" type="text" maxlength="200" placeholder="e.g. Supplier delivery" class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+        </div>
+        <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" x-show="message" x-cloak x-text="message"></p>
+        <div class="flex justify-end gap-2"><button type="button" @click="dialog = null" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+          <button type="submit" :disabled="saving" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:opacity-50" x-text="saving ? 'Saving…' : 'Restock'"></button></div>
+      </form>
+    </div>
+  </div>
+
+  {# ---------- Adjust #}
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" x-cloak x-show="dialog === 'adjust'" @click.self="dialog = null">
+    <div class="w-full max-w-md rounded-t-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="adjust-title">
+      <form x-ref="adjustForm" @submit.prevent="send('/inventory/' + target.id + '/adjust', $refs.adjustForm)" novalidate autocomplete="off" class="space-y-4">
+        <h2 id="adjust-title" class="font-sans text-lg font-semibold text-ink">Adjust <span x-text="target ? target.name : ''"></span></h2>
+        <p class="text-sm">Current stock: <span class="font-semibold tabular-nums" x-text="target ? target.current + ' ' + target.unit : ''"></span></p>
+        <div>
+          <label for="inv-newqty" class="mb-1.5 block text-sm font-semibold text-ink">Actual quantity on hand <span class="text-wine">*</span></label>
+          <div class="relative"><input id="inv-newqty" name="new_quantity" type="text" :inputmode="target && target.whole ? 'numeric' : 'decimal'" maxlength="10" :class="errors.new_quantity ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-16 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="target ? target.unit : ''"></span></div>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.new_quantity" x-text="errors.new_quantity"></p>
+        </div>
+        <div>
+          <label for="inv-reason" class="mb-1.5 block text-sm font-semibold text-ink">Reason for adjustment <span class="text-wine">*</span></label>
+          <select id="inv-reason" name="reason" x-model="reason" :class="errors.reason ? 'border-wine' : 'border-line'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
+            <option value="">Choose reason</option>
+            {% for r in reasons %}<option>{{ r }}</option>{% endfor %}
+          </select>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.reason" x-text="errors.reason"></p>
+        </div>
+        <div>
+          <label for="inv-adjust-note" class="mb-1.5 block text-sm font-semibold text-ink">Note <span class="font-normal text-muted" x-text="reason === 'Other' ? '(required)' : '(optional)'"></span></label>
+          <input id="inv-adjust-note" name="note" type="text" maxlength="200" :class="errors.note ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+          <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.note" x-text="errors.note"></p>
+        </div>
+        <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" x-show="message" x-cloak x-text="message"></p>
+        <div class="flex justify-end gap-2"><button type="button" @click="dialog = null" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+          <button type="submit" :disabled="saving" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:opacity-50" x-text="saving ? 'Saving…' : 'Save Adjustment'"></button></div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Alpine state for the three pop-ups. The SERVER checks everything again and decides.
+  function inventoryPage() {
+    const usual = { Fabric: 'm', Thread: 'spools', Hardware: 'pcs' };    // suggested unit for each category
+    return {
+      dialog: null, target: null, saving: false, errors: {}, message: '', category: '', unit: '', reason: '',
+      get whole() { return this.unit === 'pcs' || this.unit === 'spools'; },
+      suggestUnit() { if (this.unit === '' && usual[this.category]) this.unit = usual[this.category]; },
+      reset() { this.errors = {}; this.message = ''; this.reason = ''; },
+      openAdd() { this.reset(); this.category = ''; this.unit = ''; this.dialog = 'add'; },
+      openRestock(item) { this.reset(); this.target = item; this.dialog = 'restock'; },
+      openAdjust(item) { this.reset(); this.target = item; this.dialog = 'adjust'; },
+      async send(url, form) {
+        if (this.saving) return;
+        this.saving = true; this.errors = {}; this.message = '';
+        const result = await postForm(url, new FormData(form));
+        this.saving = false;
+        if (result.status === 422) { this.errors = result.data.errors || {}; return; }
+        if (!result.data.ok) { this.message = (result.data.errors && result.data.errors.form) || 'The change could not be saved.'; return; }
+        window.location.reload();
+      },
+    };
+  }
+</script>
+{% endblock %}

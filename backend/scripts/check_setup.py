@@ -32,6 +32,19 @@ def main():
         if missing:
             sys.exit("Missing tables: " + ", ".join(missing) + "  (run database/schema.sql first)")
 
+        # The three-stage workflow (In Progress -> Ready for Pickup -> Claimed) needs migration 002 on an older database.
+        old_stages = connection.execute(
+            "SELECT (SELECT count(*) FROM orders WHERE stage NOT IN ('in_progress', 'ready', 'claimed'))"
+            " + (SELECT count(*) FROM order_stage_logs WHERE previous_stage NOT IN ('in_progress', 'ready', 'claimed')"
+            " OR new_stage NOT IN ('in_progress', 'ready', 'claimed'))").fetchone()[0]
+        has_legacy_columns = connection.execute(
+            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'order_stage_logs'"
+            " AND column_name = 'legacy_new_stage'").fetchone()[0]
+        if old_stages or not has_legacy_columns:
+            sys.exit("This database still uses the old Cutting/Sewing/Fitting stages. Run "
+                     "database/migrations/002_three_stage_workflow.sql in pgAdmin first (see docs/DATABASE-SETUP.md).")
+        print("Production workflow: three stages (In Progress, Ready for Pickup, Claimed) - OK")
+
         owners = connection.execute("SELECT count(*) FROM users WHERE role = 'owner' AND is_active").fetchone()[0]
         print("Active owner accounts:", owners)
         demo = connection.execute(

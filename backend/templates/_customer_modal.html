@@ -1,0 +1,110 @@
+{# The Add Customer pop-up, shared by Dashboard, Customers and Create Order.
+   Open it from anywhere with:  $dispatch('add-customer')  (optionally { name: 'typed text' }).
+   Before including, set  after_register  to 'profile' (default: go to the new profile) or 'event'
+   (stay on the page and announce the new customer, used by Create Order). #}
+<div x-data="customerModal('{{ after_register | default('profile') }}')" @add-customer.window="show($event.detail)" @keydown.escape.window="open = false">
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" x-cloak x-show="open" @click.self="open = false">
+    <div class="max-h-full w-full max-w-md overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 shadow-lg sm:rounded-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="add-customer-title">
+      <form x-ref="form" @submit.prevent="save()" novalidate autocomplete="off" class="space-y-4">
+        <div class="flex items-center justify-between gap-3 border-b border-line pb-3">
+          <div class="min-w-0">
+            <h2 id="add-customer-title" class="font-sans text-lg font-semibold leading-6 text-ink">Add New Customer</h2>
+            <p class="mt-0.5 text-sm text-muted">Register a customer for future orders.</p>
+          </div>
+          <button type="button" @click="open = false" class="shrink-0 text-muted hover:text-ink" aria-label="Close"><i class="h-5 w-5" data-lucide="x"></i></button>
+        </div>
+
+        <div>
+          <span class="mb-1.5 block text-sm font-semibold text-ink" id="cust-type-label">Customer type <span class="text-wine">*</span></span>
+          <input type="hidden" name="customer_type" :value="type"/>
+          <div class="grid grid-cols-2 gap-1 rounded-lg bg-soft p-1" role="radiogroup" aria-labelledby="cust-type-label">
+            <button type="button" role="radio" @click="type = 'Individual'" :aria-checked="type === 'Individual'"
+                    :class="type === 'Individual' ? 'bg-surface text-ink ring-1 ring-line' : 'text-muted hover:text-ink'"
+                    class="flex h-10 items-center justify-center gap-2 rounded-md text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-accent/60"><i class="h-4 w-4" data-lucide="user-round"></i> Individual</button>
+            <button type="button" role="radio" @click="type = 'Bulk'" :aria-checked="type === 'Bulk'"
+                    :class="type === 'Bulk' ? 'bg-surface text-ink ring-1 ring-line' : 'text-muted hover:text-ink'"
+                    class="flex h-10 items-center justify-center gap-2 rounded-md text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-accent/60"><i class="h-4 w-4" data-lucide="building-2"></i> Bulk</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="cust-name" class="mb-1.5 block text-sm font-semibold text-ink"><span x-text="type === 'Bulk' ? 'Organization name' : 'Full name'"></span> <span class="text-wine">*</span></label>
+          <input id="cust-name" name="name" type="text" x-ref="nameInput" x-model="name" @input="changed()" maxlength="80"
+                 :placeholder="type === 'Bulk' ? 'e.g. MSU IIT' : 'e.g. Juan dela Cruz'"
+                 :class="errors.name ? 'border-wine focus:border-wine focus:ring-wine/20' : 'border-line focus:border-brand focus:ring-accent/50'"
+                 class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:outline-none focus:ring-2 sm:text-[15px]"/>
+          <p class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="errors.name" x-text="errors.name"></p>
+        </div>
+
+        <div>
+          <label for="cust-mobile" class="mb-1.5 block text-sm font-semibold text-ink">Mobile number <span class="text-wine">*</span></label>
+          <input id="cust-mobile" name="mobile" type="tel" inputmode="tel" x-model="mobile" @input="changed()" maxlength="20" placeholder="09XX XXX XXXX"
+                 :class="errors.mobile ? 'border-wine focus:border-wine focus:ring-wine/20' : 'border-line focus:border-brand focus:ring-accent/50'"
+                 class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 sm:text-[15px]"/>
+          <p class="mt-1.5 text-sm font-medium text-wine" role="alert" x-show="errors.mobile" x-text="errors.mobile"></p>
+          <p class="mt-1.5 text-sm text-muted" x-show="!errors.mobile">11 digits starting with 09. Spaces and dashes are fine.</p>
+        </div>
+
+        <div class="rounded-lg border border-ochre/30 bg-sand px-3 py-2.5 text-sm text-ochre" role="alert" x-show="duplicates.length > 0" x-cloak>
+          <p class="flex items-center gap-1.5 font-semibold"><i class="h-4 w-4" data-lucide="alert-triangle"></i> <span x-text="exactDuplicate ? 'Customer already registered' : 'Possible duplicate customer'"></span></p>
+          <ul class="mt-1.5 space-y-1">
+            <template x-for="d in duplicates" :key="d.id">
+              <li><a :href="d.url" class="font-semibold underline-offset-2 hover:underline" x-text="d.name"></a>
+                <span class="tabular-nums" x-text="'(' + d.code + ' · ' + d.mobile + ')'"></span> <span x-text="'— ' + d.reason"></span></li>
+            </template>
+          </ul>
+          <p class="mt-2" x-show="exactDuplicate">Open the existing profile instead of registering the same customer twice.</p>
+          <label class="mt-2 flex cursor-pointer items-start gap-2 font-medium" x-show="!exactDuplicate">
+            <input type="checkbox" x-model="confirmed" class="mt-0.5 h-4 w-4 shrink-0 accent-brand"/>
+            <span>I confirm this is a different customer.</span>
+          </label>
+        </div>
+
+        <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert" x-show="message" x-cloak x-text="message"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" @click="open = false" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent transition hover:bg-soft focus-visible:ring-2 focus-visible:ring-accent/60">Cancel</button>
+          <button type="submit" :disabled="saving || exactDuplicate || (duplicates.length > 0 && !confirmed)"
+                  class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                  x-text="saving ? 'Saving…' : (duplicates.length > 0 ? 'Save Anyway' : 'Save Customer')"></button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Alpine state for the Add Customer pop-up. The SERVER checks everything; this only shows its answers.
+  function customerModal(afterRegister) {
+    return {
+      open: false, saving: false, type: 'Individual', name: '', mobile: '',
+      errors: {}, duplicates: [], confirmed: false, message: '',
+      get exactDuplicate() { return this.duplicates.some((d) => d.exact); },
+      show(detail) {
+        this.errors = {}; this.duplicates = []; this.confirmed = false; this.message = '';
+        this.name = (detail && detail.name) || '';
+        this.mobile = '';
+        this.open = true;
+        this.$nextTick(() => this.$refs.nameInput.focus());
+      },
+      changed() { this.duplicates = []; this.confirmed = false; },   // an earlier warning no longer applies
+      async save() {
+        if (this.saving) return;
+        this.saving = true; this.errors = {}; this.message = '';
+        const data = new FormData(this.$refs.form);
+        if (this.confirmed) data.append('confirm_duplicate', 'yes');
+        const result = await postForm('{{ url_for("customers.register") }}', data);
+        this.saving = false;
+        if (result.status === 422) { this.errors = result.data.errors || {}; this.message = result.data.message || ''; return; }
+        if (result.status === 409) { this.duplicates = result.data.duplicates; return; }
+        if (!result.data.ok) { this.message = result.data.message || 'The customer could not be saved.'; return; }
+        this.open = false;
+        if (afterRegister === 'event') {
+          this.$dispatch('customer-added', result.data.customer);   // Create Order selects the new customer
+        } else {
+          window.location.assign(result.data.profile_url);          // go to the new customer's profile
+        }
+      },
+    };
+  }
+</script>

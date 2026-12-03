@@ -14,6 +14,9 @@ WITH checks AS (
     UNION ALL SELECT 'Order materials (not allocated)', count(*), 0 FROM public.order_materials
     UNION ALL SELECT 'Active orders', count(*), 3 FROM public.orders WHERE stage <> 'claimed'
     UNION ALL SELECT 'Due today (demo date)', count(*), 3 FROM public.orders WHERE stage <> 'claimed' AND due_date = DATE '2026-10-28'
+    UNION ALL SELECT 'In Progress orders', count(*), 2 FROM public.orders WHERE stage = 'in_progress'
+    UNION ALL SELECT 'Orders in an obsolete stage', count(*), 0 FROM public.orders WHERE stage NOT IN ('in_progress', 'ready', 'claimed')
+    UNION ALL SELECT 'Claimed orders without a claim date', count(*), 0 FROM public.orders WHERE (stage = 'claimed') <> (claimed_date IS NOT NULL)
     UNION ALL SELECT 'Ready orders', count(*), 1 FROM public.orders WHERE stage = 'ready'
     UNION ALL SELECT 'Claimed orders', count(*), 2 FROM public.orders WHERE stage = 'claimed'
     UNION ALL SELECT 'Rush active orders', count(*), 1 FROM public.orders WHERE stage <> 'claimed' AND is_rush

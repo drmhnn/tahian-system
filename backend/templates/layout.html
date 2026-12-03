@@ -17,8 +17,8 @@
         Demonstration date mode: the business date is fixed to {{ demo_date }}. Leave DEMO_DATE empty for real use.
       </p>
       {% endif %}
-      {% for message in get_flashed_messages() %}
-      <p class="mb-5 rounded-lg bg-sage px-3 py-2 text-[13px] font-medium text-moss" role="status">{{ message }}</p>
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+      <p class="mb-5 rounded-lg px-3 py-2 text-[13px] font-medium {% if category == 'error' %}bg-rosebg text-wine{% else %}bg-sage text-moss{% endif %}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
       {% endfor %}
 
       {% block content %}{% endblock %}

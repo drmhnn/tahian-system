@@ -7,12 +7,7 @@ from security import roles_required
 
 PAGES = [
     # (blueprint name, url, title, who may open it, phase)
-    ("orders", "/orders", "Orders", ("owner", "staff"), "Phase 2"),
-    ("kanban", "/production", "Production Kanban", ("owner", "staff"), "Phase 2"),
-    ("customers", "/customers", "Customers", ("owner", "staff"), "Phase 2"),
-    ("inventory", "/inventory", "Inventory", ("owner", "staff"), "Phase 2"),
     ("reports", "/reports", "Reports", ("owner",), "Phase 3"),
-    ("tailors", "/tailors", "Manage Tailors", ("owner",), "Phase 2"),
 ]
 
 

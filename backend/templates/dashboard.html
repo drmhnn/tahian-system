@@ -11,10 +11,9 @@
       <p class="text-sm text-muted">Home / Overview</p>
       <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">Dashboard</h1>
     </div>
-    {# Phase 2 turns this into the real Add Customer form. #}
-    <a href="{{ url_for('customers.index') }}" class="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-line bg-surface px-4 text-sm font-medium text-accent transition hover:bg-soft focus-visible:ring-2 focus-visible:ring-accent/60 sm:self-auto">
+    <button type="button" @click="$dispatch('add-customer', { name: '' })" class="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-line bg-surface px-4 text-sm font-medium text-accent transition hover:bg-soft focus-visible:ring-2 focus-visible:ring-accent/60 sm:self-auto">
       <i class="h-4 w-4" data-lucide="user-plus"></i> Add Customer
-    </a>
+    </button>
   </div>
 
   <!-- Summary cards: each one opens the matching filtered list -->
@@ -135,7 +134,7 @@
             <tr class="transition hover:bg-soft/70 focus-within:bg-soft/70">
               <td class="px-3 py-3.5 whitespace-nowrap font-semibold tabular-nums sm:pl-4
                          {% if o.stage != 'claimed' and o.due_state == 'overdue' %}shadow-[inset_4px_0_0_var(--wine)]{% elif o.stage != 'claimed' and o.due_state == 'today' %}shadow-[inset_4px_0_0_var(--brand)]{% endif %}">
-                <a href="{{ url_for('orders.index') }}" aria-label="Open order {{ o.order_id }} for {{ o.customer_name }}"
+                <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" aria-label="Open order {{ o.order_id }} for {{ o.customer_name }}"
                    class="rounded text-ink underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">ORD {{ o.order_id }}</a>
               </td>
               <td class="px-2.5 py-3.5">
@@ -232,4 +231,5 @@
     </section>
   </div>
 </div>
+{% if g.user.role in ("owner", "staff") %}{% include "_customer_modal.html" %}{% endif %}
 {% endblock %}

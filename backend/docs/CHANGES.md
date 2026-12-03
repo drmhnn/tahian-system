@@ -1,24 +1,27 @@
-# Files added, modified and removed (Phase 1 checkpoint)
+# Files added, modified and removed (Phase 2)
 
-Your original `tahian-system` frontend archive is untouched and remains the reference for pages not yet converted.
+Starting point: your Phase 1 project (with your local `app.py` `__main__` block, `requirements.txt` and `.env.example`, all kept).
 
-## Added (new authored code)
-`app.py`, `config.py`, `db.py`, `security.py`, `helpers.py`, `requirements.txt`, `.env.example`, `pytest.ini`, `README.md`
-`views/` — `auth.py`, `dashboard.py`, `tailor_work.py`, `coming_soon.py`
-`templates/` — `base.html`, `layout.html`, `_sidebar.html`, `_header.html`, `_macros.html`, `login.html`, `dashboard.html`, `tailor_work.html`, `coming_soon.html`, `error.html`
-`static/app.js` (icon drawing only, replaces the 4,215-line prototype script for these pages)
-`scripts/` — `create_user.py`, `reset_password.py`, `check_setup.py`, `check_css_classes.py`
-`database/migrations/001_optional_app_role.sql`
-`tests/` — `conftest.py`, `test_auth.py`, `test_dashboard.py`, `test_accounts.py`
-`docs/` — `PROJECT-GUIDE.md`, `STATUS.md`, `CHANGES.md`
+## Added
+- **Database:** `database/migrations/002_three_stage_workflow.sql`, `database/migrations/002_verify.sql`
+- **Python:** `rules.py` (all form checks), `measurements.py` (versioned measurements), `payments.py` (balance, add payment), `production.py` (stage rules and `change_stage()`),
+  `views/customers.py`, `views/orders.py`, `views/kanban.py`, `views/tailors.py`, `views/inventory.py`
+- **Templates:** `customers.html`, `customer_profile.html`, `orders.html`, `order_new.html`, `order_detail.html`, `job_slip.html`, `kanban.html`, `tailors.html`, `inventory.html`,
+  `_customer_modal.html`, `_garment_picker.html`, `_measure_inputs.html`
+- **Tests:** `tests/test_customers.py`, `test_orders.py`, `test_production.py`, `test_inventory.py`
+- **Docs:** `docs/MANUAL-CHECKLIST.md`
 
-## Moved / modified
-- `assets/` → `static/assets/` (unchanged files). `tahian.css` → `static/tahian.css` (unchanged, generated).
-- `styles.css`, `theme.js` → `tailwind/` (only change: Tailwind `content` paths now point at `templates/` and `static/app.js`).
-- `database/schema.sql`, `seed.sql`, `verify.sql`: unchanged.
-- `DATABASE-SETUP.md` → `docs/` (unchanged). `.gitignore`: Python entries added.
-- `login.html` and `dashboard.html` converted to Jinja templates. Prototype demo login and localStorage code are not used by these pages.
+## Modified
+- `database/schema.sql`, `seed.sql`, `verify.sql`: three-stage rules, legacy audit columns, 29 checks (for fresh installs only; an existing database uses migration 002).
+- `app.py` (new blueprints, template filters; your `__main__` block kept), `helpers.py` (stage labels, `inches`, `cust_id`, `stock_status`), `views/dashboard.py`, `views/tailor_work.py` (rewritten),
+  `views/coming_soon.py` (only Reports remains).
+- `templates/_macros.html`, `layout.html`, `dashboard.html`, `tailor_work.html`; `static/app.js` (`postForm`, `measurementForm`).
+- `scripts/check_setup.py` (checks the workflow migration), `tests/conftest.py` (cleanup fixture and helpers).
+- `README.md`, `docs/STATUS.md`, `docs/DATABASE-SETUP.md`, `docs/PROJECT-GUIDE.md`.
 
-## Not yet converted (still only in your original archive)
-`orders`, `create-order`, `order-detail`, `production-kanban`, `customers`, `customer-profile`, `inventory`, `reports`, `tailors` pages, the Alpine page code in
-the old `app.js`, `FRONTEND-UPDATE.md`, old `README.md`/`README.txt`. These are removed from this project only when their database-backed replacements exist.
+## Removed
+- The "coming soon" placeholders for Orders, Kanban, Customers, Tailors and Inventory.
+- Prototype features: the demo payment reset, the demo "Notify" button, localStorage data. Nothing from the old Cutting/Sewing/Fitting workflow remains in the running app.
+
+## Not changed
+`static/tahian.css` (generated; not rebuilt, no new classes), the Charcoal & Amber design, `requirements.txt`, `.env.example`, `database/migrations/001_optional_app_role.sql`.
