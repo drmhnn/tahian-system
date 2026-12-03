@@ -1,0 +1,29 @@
+<div x-cloak x-show="menu" @click="menu = false" class="fixed inset-0 z-30 bg-black/50 lg:hidden" aria-hidden="true"></div>
+<aside id="sidebar"
+       class="fixed inset-y-0 left-0 z-40 invisible flex w-64 -translate-x-full flex-col bg-sidebar text-white transition-transform duration-200 lg:visible lg:static lg:h-full lg:w-56 lg:translate-x-0 xl:w-60 print:hidden"
+       :class="menu ? '!visible !translate-x-0' : ''">
+  <div class="flex shrink-0 items-center justify-between px-5 py-6 lg:px-6">
+    <a href="{{ url_for('dashboard.index') }}" class="flex items-center gap-3" aria-label="TahiAN home">
+      <img class="h-11 w-11 shrink-0" src="{{ static_url('assets/morsons-logo.png') }}" alt="" width="44" height="44"/>
+      <span>
+        <span class="block font-display text-2xl font-bold leading-tight tracking-tight">TahiAN</span>
+        <span class="block text-[11px] leading-tight text-neutral">Tailoring Management</span>
+      </span>
+    </a>
+    <button type="button" @click="menu = false"
+            class="grid h-9 w-9 place-items-center rounded-lg text-neutral hover:bg-white/10 lg:hidden" aria-label="Close menu">
+      <i class="h-5 w-5" data-lucide="x"></i>
+    </button>
+  </div>
+  <nav class="flex flex-col gap-1 overflow-y-auto px-3 py-2" aria-label="Main">
+    {# nav_items already holds only the links this user's role may see #}
+    {% for item in nav_items %}
+    <a href="{{ url_for(item.endpoint) }}" @click="menu = false"
+       class="nav-link flex min-h-11 items-center gap-3 px-3.5 text-sm font-medium"
+       {% if request.endpoint and request.endpoint.startswith(item.prefix) %}aria-current="page"{% endif %}>
+      <i class="h-[18px] w-[18px] shrink-0" data-lucide="{{ item.icon }}"></i>
+      {{ item.label }}
+    </a>
+    {% endfor %}
+  </nav>
+</aside>

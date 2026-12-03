@@ -1,0 +1,26 @@
+<header class="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 sm:gap-3 sm:px-6 lg:px-8">
+  <button type="button" @click="menu = true" aria-label="Open menu" aria-controls="sidebar" :aria-expanded="menu"
+          class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line text-ink hover:bg-soft lg:hidden">
+    <i class="h-5 w-5" data-lucide="menu"></i>
+  </button>
+
+  {# Global search is added here in Phase 3. #}
+
+  <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+    <span class="hidden h-9 w-9 place-items-center rounded-full bg-soft text-ink sm:grid">
+      <i class="h-4 w-4" data-lucide="user"></i>
+    </span>
+    <div class="hidden text-sm leading-tight sm:block">
+      <div class="font-semibold">{{ g.user.full_name }}</div>
+      <div class="text-[13px] text-muted">{{ {'owner': 'Owner', 'staff': 'Staff', 'tailor': 'Tailor'}[g.user.role] }}</div>
+    </div>
+    {# Signing out changes the session, so it is a POST form with a CSRF token. #}
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+      <button type="submit" aria-label="Log out"
+              class="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-2.5 text-sm font-medium hover:bg-soft sm:px-3.5">
+        <i class="h-4 w-4" data-lucide="log-out"></i><span class="hidden sm:inline">Log out</span>
+      </button>
+    </form>
+  </div>
+</header>

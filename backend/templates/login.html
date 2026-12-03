@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+
+{% block content %}
+<div class="fixed inset-0 z-[100] grid overflow-y-auto bg-surface lg:grid-cols-2">
+  <div class="relative hidden flex-col justify-between gap-8 bg-sidebar p-10 text-white lg:flex xl:p-12">
+    <p class="font-display text-3xl font-bold tracking-tight">TahiAN</p>
+    <div class="max-w-lg">
+      <img class="h-36 w-36" src="{{ static_url('assets/morsons-logo.png') }}" alt="Morsons HOME Industries logo" width="144" height="144"/>
+      <h2 class="mt-6 font-display text-4xl font-bold leading-tight tracking-tight xl:text-5xl">Morsons HOME Industries</h2>
+      <p class="mt-4 max-w-md text-neutral">Keep measurements, orders, stock and payments in one place, from the first fitting to pickup day.</p>
+    </div>
+    <p class="text-xs text-neutral">© 2026 TahiAN · CCC181 Project</p>
+  </div>
+  <div class="flex items-center justify-center bg-canvas p-6 sm:p-12">
+    <div class="w-full max-w-md rounded-xl border border-line bg-surface p-6 sm:p-8">
+      <div class="mb-8 flex items-center gap-2 lg:hidden">
+        <img class="h-12 w-12 shrink-0" src="{{ static_url('assets/morsons-logo.png') }}" alt="Morsons HOME Industries logo" width="48" height="48"/>
+        <span class="font-display text-3xl font-bold tracking-tight">TahiAN</span>
+      </div>
+      <h1 class="font-display text-4xl font-bold leading-tight tracking-tight text-ink sm:text-[44px]">Welcome back!</h1>
+      <p class="mt-2 text-sm text-muted">Sign in with the account the shop manager gave you.</p>
+
+      {# The form is posted to the server, which checks the password. #}
+      <form method="post" class="mt-7 space-y-4" x-data="{ showPw: false }">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <div>
+          <label class="mb-1.5 block text-sm font-semibold text-ink" for="login-user">Username</label>
+          <input class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base sm:text-[15px] placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50" id="login-user" name="username" type="text" autocomplete="username" placeholder="Enter your username" required autofocus/>
+        </div>
+        <div>
+          <label class="mb-1.5 block text-sm font-semibold text-ink" for="login-pass">Password</label>
+          <div class="relative">
+            <input class="h-11 w-full rounded-lg border border-line bg-surface pl-3.5 pr-16 text-base sm:text-[15px] placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50" id="login-pass" name="password" :type="showPw ? 'text' : 'password'" type="password" autocomplete="current-password" placeholder="Enter your password" required/>
+            <button class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-[13px] font-medium text-muted hover:text-ink" type="button" @click="showPw = !showPw" x-text="showPw ? 'Hide' : 'Show'">Show</button>
+          </div>
+        </div>
+        {% for message in get_flashed_messages() %}
+        <p role="alert" class="text-[13px] text-wine">{{ message }}</p>
+        {% endfor %}
+        <button class="button-primary h-11 w-full rounded-lg text-sm font-semibold" type="submit">Sign in</button>
+      </form>
+      <p class="mt-6 text-center text-sm text-muted">Forgot your password? <span class="font-medium text-ink">Ask the shop manager.</span></p>
+    </div>
+  </div>
+</div>
+{% endblock %}

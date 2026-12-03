@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% block title %}My Work{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl space-y-4">
+  <div>
+    <p class="text-sm text-muted">Hello, {{ g.user.full_name }}</p>
+    <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">My Work</h1>
+  </div>
+
+  {% if g.user.tailor_id is none %}
+  <div class="rounded-xl border border-dashed border-neutral bg-surface px-4 py-10 text-center">
+    <p class="text-base font-medium">Your account is not linked to an active tailor profile.</p>
+    <p class="mt-1 text-sm text-muted">Ask the shop owner to link it in Manage Tailors.</p>
+  </div>
+  {% else %}
+  <p class="text-sm text-muted">{{ orders | length }} active {{ 'order' if orders | length == 1 else 'orders' }} assigned to you</p>
+
+  <ul class="space-y-3">
+    {% for o in orders %}
+    <li class="rounded-xl border border-line bg-surface p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold tabular-nums">ORD {{ o.order_id }}</p>
+          <p class="mt-0.5 break-words font-medium">{{ o.garment_type }}{% if o.quantity > 1 %} × {{ o.quantity }}{% endif %}</p>
+          <p class="text-[13px] text-muted">{{ o.customer_name }}</p>
+        </div>
+        <span class="inline-flex h-7 shrink-0 items-center rounded-full bg-sand px-2.5 text-[13px] font-medium text-ochre">{{ stage_labels[o.stage] }}</span>
+      </div>
+      <p class="mt-3 text-[13px] font-medium {% if o.due_state == 'overdue' %}text-wine{% else %}text-accent{% endif %}">
+        {% if o.due_state == 'overdue' %}Due {{ o.due_date | short_date }} · {{ o.late }}
+        {% elif o.due_state == 'today' %}Due today
+        {% else %}Due {{ o.due_date | short_date }}{% endif %}
+        {% if o.is_rush %}<span class="ml-1 inline-flex h-6 items-center rounded-full bg-rosebg px-2 text-xs font-semibold text-wine">Rush</span>{% endif %}
+      </p>
+      {% if o.design_notes %}<p class="mt-2 break-words text-[13px] text-muted">{{ o.design_notes }}</p>{% endif %}
+    </li>
+    {% else %}
+    <li class="rounded-xl border border-dashed border-neutral bg-surface px-4 py-10 text-center">
+      <p class="text-base font-medium">Nothing assigned right now</p>
+      <p class="mt-1 text-sm text-muted">New orders assigned to you will appear here.</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{# The page shell used by every signed-in screen: sidebar + header stay the same,
+   only the "content" block changes. #}
+{% extends "base.html" %}
+{% block body_class %}flex h-[100dvh] overflow-hidden bg-canvas font-sans text-sm text-ink antialiased sm:text-[15px]{% endblock %}
+
+{% block body %}
+<div class="flex min-w-0 flex-1 print:hidden" x-data="{ menu: false }" @keydown.escape.window="menu = false">
+
+  {% include "_sidebar.html" %}
+
+  <div class="workspace flex min-w-0 flex-1 flex-col overflow-y-auto">
+    {% include "_header.html" %}
+
+    <main class="mx-auto w-full max-w-[1500px] px-4 pb-8 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+      {% if demo_date %}
+      <p class="mb-5 rounded-lg bg-sand px-3 py-2 text-[13px] font-medium text-ochre">
+        Demonstration date mode: the business date is fixed to {{ demo_date }}. Leave DEMO_DATE empty for real use.
+      </p>
+      {% endif %}
+      {% for message in get_flashed_messages() %}
+      <p class="mb-5 rounded-lg bg-sage px-3 py-2 text-[13px] font-medium text-moss" role="status">{{ message }}</p>
+      {% endfor %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

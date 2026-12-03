@@ -1,0 +1,29 @@
+{# Small reusable pieces. Import with: {% from "_macros.html" import stage_badge, payment_badge %} #}
+
+{% macro stage_badge(order) %}
+  {% if order.stage == 'claimed' %}
+  <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 whitespace-nowrap font-medium text-moss text-[13px]"><i class="h-3 w-3" data-lucide="circle-check-big"></i> Claimed</span>
+  {% elif order.stage == 'ready' %}
+  <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 whitespace-nowrap font-medium text-moss text-[13px]"><i class="h-3 w-3" data-lucide="package-check"></i> Ready for Pickup</span>
+  {% else %}
+  {# Cutting, Sewing and Fitting are all "In Progress"; the exact stage is written underneath. #}
+  <div class="flex flex-col items-start gap-1 py-1.5">
+    <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sand pl-2.5 pr-3 whitespace-nowrap font-medium text-ochre text-[13px]"><i class="h-3 w-3" data-lucide="clock"></i> In Progress</span>
+    <span class="text-[13px] leading-4 text-muted">{{ stage_labels[order.stage] }}</span>
+  </div>
+  {% endif %}
+  {% if order.is_rush and order.stage != 'claimed' %}
+  <span class="mt-1 inline-flex h-6 items-center rounded-full bg-rosebg px-2 text-xs font-semibold text-wine">Rush</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro payment_badge(order) %}
+  {% if order.balance <= 0 %}
+  <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 whitespace-nowrap font-medium text-moss text-[13px]"><i class="h-3 w-3" data-lucide="check-circle-2"></i> Paid</span>
+  {% else %}
+  <div class="flex flex-col items-start gap-1 py-1.5">
+    <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-rosebg pl-2.5 pr-3 font-medium text-wine text-[13px]"><i class="h-3 w-3" data-lucide="circle-dashed"></i> Unpaid</span>
+    <span class="text-[13px] leading-4 tabular-nums font-medium text-wine">{{ order.balance | peso }} remaining</span>
+  </div>
+  {% endif %}
+{% endmacro %}

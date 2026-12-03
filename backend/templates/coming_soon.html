@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+  <h1 class="font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">{{ title }}</h1>
+  <div class="rounded-xl border border-dashed border-neutral bg-surface px-4 py-12 text-center">
+    <p class="text-base font-medium">This screen is not connected to the database yet.</p>
+    <p class="mt-1 text-sm text-muted">It is planned for {{ phase }} of the backend work.</p>
+  </div>
+</div>
+{% endblock %}

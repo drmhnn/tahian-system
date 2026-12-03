@@ -1,0 +1,90 @@
+"""TahiAN - creates the Flask application.
+
+Run it (from the project folder, with the virtual environment active):
+    flask --app app run --debug
+"""
+import os
+
+from datetime import timedelta
+
+from flask import Flask, current_app, g, render_template, request, url_for
+from werkzeug.exceptions import HTTPException
+
+import db
+import helpers
+import security
+from config import Config
+from views import auth, coming_soon, dashboard, tailor_work
+
+
+def create_app(test_config=None):
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    if test_config:
+        app.config.update(test_config)
+
+    if not app.config["SECRET_KEY"]:
+        raise RuntimeError("SECRET_KEY is not set. Copy .env.example to .env and fill it in.")
+    if not app.config["DATABASE_URL"]:
+        raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
+    app.permanent_session_lifetime = timedelta(hours=app.config["SESSION_HOURS"])
+
+    # Database connection is closed at the end of every request.
+    app.teardown_appcontext(db.close_db)
+
+    # Runs before each request, in this order: who is signed in, then CSRF check.
+    app.before_request(security.load_logged_in_user)
+    app.before_request(security.check_csrf)
+
+    # Pages
+    app.register_blueprint(auth.bp)
+    app.register_blueprint(dashboard.bp)
+    app.register_blueprint(tailor_work.bp)
+    for page in coming_soon.blueprints:
+        app.register_blueprint(page)
+
+    # Things every template can use.
+    app.jinja_env.filters["peso"] = helpers.peso
+    app.jinja_env.filters["short_date"] = helpers.short_date
+    app.jinja_env.filters["initials"] = helpers.initials
+    app.jinja_env.globals["csrf_token"] = security.csrf_token
+    app.jinja_env.globals["stage_labels"] = helpers.STAGE_LABELS
+    app.jinja_env.globals["static_url"] = static_url
+
+    @app.context_processor
+    def layout_data():
+        nav = helpers.nav_items_for(g.user["role"]) if g.get("user") else []
+        return {"nav_items": nav, "demo_date": app.config["DEMO_DATE"]}
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if request.endpoint != "static":
+            # Private pages must not be kept by the browser (Back after sign-out).
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    # Friendly error pages. Real error details stay in the server log, never on screen.
+    @app.errorhandler(HTTPException)
+    def show_http_error(error):
+        return render_template("error.html", code=error.code, message=error.description), error.code
+
+    @app.errorhandler(Exception)
+    def show_server_error(error):
+        app.logger.exception("Unhandled error")
+        return render_template("error.html", code=500, message="Something went wrong on our side."), 500
+
+    return app
+
+
+def static_url(filename):
+    """Link to a static file with its change time, so browsers cache it safely."""
+    path = os.path.join(current_app.static_folder, filename)
+    version = int(os.path.getmtime(path)) if os.path.exists(path) else 0
+    return url_for("static", filename=filename, v=version)
+
+if __name__ == "__main__":
+    app = create_app()
+    app.run(debug=True)
