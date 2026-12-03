@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import segno
 from flask import current_app
 
 SHOP_TIMEZONE = ZoneInfo("Asia/Manila")
@@ -107,3 +108,8 @@ def stock_status(quantity, minimum):
     if quantity <= minimum:
         return "low"
     return "in"
+
+
+def qr_svg(text):
+    """A QR code for the text, as inline SVG markup for the job slip. segno does the encoding."""
+    return segno.make_qr(text, error="m").svg_inline(scale=4, border=2, dark="#181818", light="#ffffff")

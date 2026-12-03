@@ -131,7 +131,7 @@
           </thead>
           <tbody class="divide-y divide-line">
             {% for o in recent_orders %}
-            <tr class="transition hover:bg-soft/70 focus-within:bg-soft/70">
+            <tr class="cursor-pointer transition hover:bg-soft/70 focus-within:bg-soft/70" data-href="{{ url_for('orders.detail', order_id=o.order_id) }}">
               <td class="px-3 py-3.5 whitespace-nowrap font-semibold tabular-nums sm:pl-4
                          {% if o.stage != 'claimed' and o.due_state == 'overdue' %}shadow-[inset_4px_0_0_var(--wine)]{% elif o.stage != 'claimed' and o.due_state == 'today' %}shadow-[inset_4px_0_0_var(--brand)]{% endif %}">
                 <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" aria-label="Open order {{ o.order_id }} for {{ o.customer_name }}"
@@ -200,7 +200,7 @@
       <ul class="mt-3 divide-y divide-line border-t border-line">
         {% for o in pickup_orders %}
         <li>
-          <a href="{{ url_for('orders.index') }}" class="-mx-2 flex items-start gap-3 rounded-lg px-2 py-3 transition hover:bg-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+          <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" class="-mx-2 flex items-start gap-3 rounded-lg px-2 py-3 transition hover:bg-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
             <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-soft text-sm font-semibold text-accent">{{ o.customer_name | initials }}</span>
             <span class="min-w-0 flex-1">
               <span class="block truncate font-semibold">{{ o.customer_name }}</span>

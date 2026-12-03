@@ -1,18 +1,19 @@
 """Orders: list, Create Order, Order Details, payments, stage changes, assignment and the job slip."""
 import re
 import uuid
+from urllib.parse import urlparse
 
-from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
 from db import commit, execute, query_all, query_one, rollback
-from helpers import business_today, due_state, late_text
+from helpers import business_today, due_state, late_text, qr_svg
 from measurements import ALL_COLUMNS, find_current, record_values, same_values, save_new_version
 from payments import add_payment, get_balance
 from production import change_stage, move_options
 import sms
 from rules import (CATEGORY_TITLES, CUSTOM_GARMENT, GARMENTS, PAYMENT_METHODS, check_down_payment, check_garment,
                    check_measurements, check_order, clean_text, fields_for, like_pattern, parse_money, payment_kind)
-from security import roles_required, safe_next_url
+from security import login_required, roles_required, safe_next_url
 from views.customers import search_clause
 from views.dashboard import ORDER_ROWS_SQL, add_due_info
 
@@ -363,4 +364,16 @@ def slip(order_id):
         measurement = query_one("SELECT * FROM measurement_records WHERE measurement_id = %s", (order["measurement_id"],))
         measurement["numbers"] = record_values(measurement)
         measurement["category_title"] = CATEGORY_TITLES[measurement["measurement_category"]]
-    return render_template("job_slip.html", order=order, money=money, measurement=measurement, format_mobile=format_mobile)
+    # The QR code holds only this address: the configured base URL + /o/<order number>. Nothing private.
+    scan_url = current_app.config["APP_BASE_URL"] + url_for("orders.scan", order_id=order_id)
+    return render_template("job_slip.html", order=order, money=money, measurement=measurement, format_mobile=format_mobile,
+                           qr=qr_svg(scan_url), scan_url=scan_url, is_local_url=urlparse(scan_url).hostname in ("127.0.0.1", "localhost"))
+
+
+@bp.route("/o/<int:order_id>")
+@login_required
+def scan(order_id):
+    """Where a job-slip QR code leads. It only opens a page; it never changes the order."""
+    if g.user["role"] == "tailor":
+        return redirect(url_for("tailor_work.one_order", order_id=order_id))
+    return redirect(url_for("orders.detail", order_id=order_id))

@@ -1,5 +1,22 @@
 # Files added, modified and removed
 
+## Phase 5 (from the clean Phase 4 project you uploaded; it was byte-for-byte the build I had tested)
+
+**Added**
+- `icons.py` (icon drawings + `fill_icons()`, runs in `after_request`)
+- `tests/test_qr.py`, `tests/test_icons.py`
+- `docs/QR.md`, `docs/PHASE5-REPORT.md`
+
+**Modified**
+- `helpers.py` (`qr_svg()`), `config.py` + `app.py` (`APP_BASE_URL`, icon hook), `requirements.txt` (`segno`), `.env.example`
+- `views/orders.py` (`/o/<id>` scan route, slip data), `views/tailor_work.py` (`/my-work/<id>`, one order)
+- `templates/job_slip.html` (QR, compact one-page print layout), `templates/tailor_work.html` (one-order view), `templates/dashboard.html`, `templates/orders.html` (shared row click)
+- `static/app.js` (row-click handler, draws only icons still empty), `tailwind/styles.css` + `static/tahian.css` (fonts `font-display: block`, the only change to the stylesheet; 0 missing classes)
+- `tests/test_dashboard.py`, `tests/test_orders.py`
+- `README.md`, `docs/STATUS.md`, `docs/DATABASE-SETUP.md`, `docs/PROJECT-GUIDE.md`, `docs/MANUAL-CHECKLIST.md`
+
+**Removed:** nothing. **Not changed:** database (no migration), `seed.sql`, `verify.sql`, SMS rules, design.
+
 ## Phase 4 (from the clean Phase 3 project you uploaded; it was byte-for-byte the build I had tested)
 
 **Added**

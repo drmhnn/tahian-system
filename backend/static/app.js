@@ -1,7 +1,7 @@
 // TahiAN shared browser script: it draws icons and runs a few small helpers (postForm, measurementForm, globalSearch).
 // Data, login and permissions are handled by the Flask server, not here.
 
-// Each <i data-lucide="name"> placeholder is replaced with the matching Lucide SVG icon.
+// Each empty <i data-lucide="name"> placeholder is filled with the matching Lucide SVG icon.
 document.addEventListener('DOMContentLoaded', () => {
   if (!window.lucide) return;
 
@@ -19,7 +19,8 @@ document.addEventListener('DOMContentLoaded', () => {
     icon.replaceChildren(svg);
   }
 
-  document.querySelectorAll('i[data-lucide]').forEach(drawIcon);
+  // Most icons already arrive drawn from the server (icons.py). This draws only the empty ones.
+  document.querySelectorAll('i[data-lucide]:empty').forEach(drawIcon);
 
   // Alpine can show or add icons later (menus, modals), so watch for new ones.
   const observer = new MutationObserver((changes) => {
@@ -36,6 +37,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['data-lucide'] });
+});
+
+
+// A table row with data-href opens that address when clicked (Orders and Dashboard).
+// Clicks on a link, button or form control keep their own job, so the order ID link still works from the keyboard.
+document.addEventListener('click', (event) => {
+  const row = event.target.closest('tr[data-href]');
+  if (row && !event.target.closest('a, button, input, select, label')) window.location.href = row.dataset.href;
 });
 
 

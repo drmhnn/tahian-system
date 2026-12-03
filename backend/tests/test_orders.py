@@ -245,7 +245,8 @@ def test_job_slip_has_real_data(client):
     login(client, "demo_staff")
     html = client.get("/orders/1043/slip").data.decode()
     assert "Morsons HOME Industries" in html and "Demo tailoring instructions" in html and "₱1,300.00" in html
-    assert "Quantity" in html and "morsons-logo.png" in html and "not available yet" in html
+    assert "Quantity" in html and "morsons-logo.png" in html and "not available yet" not in html
+    assert '<svg class="segno"' in html and "Scan to open ORD 1043" in html and "RUSH" not in html   # a real QR code, not a placeholder
 
 
 def test_payment_modal_opens_from_the_unpaid_warning_link(client):
@@ -260,8 +261,9 @@ def test_payment_modal_opens_from_the_unpaid_warning_link(client):
 def test_whole_order_row_is_clickable_but_the_id_link_remains(client):
     login(client, "demo_staff")
     html = client.get("/orders").data.decode()
-    assert "window.location.href = '/orders/1043'" in html and "cursor-pointer" in html
-    assert 'aria-label="Open order 1043 for' in html and "closest('a, button, input, select, label')" in html
+    assert 'data-href="/orders/1043"' in html and "cursor-pointer" in html
+    assert 'aria-label="Open order 1043 for' in html
+    assert "tr[data-href]" in client.get("/static/app.js").data.decode()                  # the one shared click handler
 
 
 # ---------------------------------------------------------------- Phase 4: sort labels, Most urgent, Rush-only filter

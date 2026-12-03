@@ -49,3 +49,20 @@ def test_second_tailor_sees_different_orders(client):
     login(client, "demo_tailor2")         # Demo Tailor B: order 1041 only (1040 is claimed)
     html = client.get("/my-work").data.decode()
     assert "ORD 1041" in html and "ORD 1042" not in html and "ORD 1043" not in html
+
+
+def test_ready_for_pickup_entries_open_their_own_order(client):
+    login(client, "demo_staff")
+    html = client.get("/").data.decode()
+    section = html.split("Ready for Pickup preview")[1]
+    assert 'href="/orders/1041"' in section and 'href="/orders"' not in section.split("Dates shown are promised")[0]
+    assert 'href="/orders?stage=ready"' in html                                        # the summary card still opens the list
+
+
+def test_dashboard_order_rows_are_clickable_and_keep_the_id_link(client):
+    login(client, "demo_owner")
+    html = client.get("/").data.decode()
+    assert 'data-href="/orders/1043"' in html and "cursor-pointer" in html
+    assert 'aria-label="Open order 1043 for' in html                                  # keyboard users keep the link
+    assert 'href="/orders"' in html                                                    # "View all" still opens the Orders page
+    assert "onclick=" not in html                                                      # one shared handler in app.js, not one per table

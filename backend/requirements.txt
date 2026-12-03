@@ -3,4 +3,5 @@ Flask>=3.1,<4
 psycopg[binary]>=3.3,<4     # PostgreSQL driver (the [binary] part includes the PostgreSQL client library)
 python-dotenv>=1.0          # reads the .env file
 tzdata>=2025.2              # Asia/Manila time zone data (Windows has none built in)
+segno>=1.6,<2               # draws the QR code on the job slip
 pytest>=8                   # only needed to run the tests

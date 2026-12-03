@@ -30,12 +30,13 @@
 | `views/inventory.py` | Materials, restock, adjust, stock history. |
 | `views/reports.py` | Reports page and CSV export (Owner only). `build_report()` is the one function behind both. |
 | `views/search.py` | `/search.json` for the header search box; results depend on the role. |
+| `icons.py` | The Lucide icon drawings as ready-made SVG text. `fill_icons(html)` puts them into `<i data-lucide="...">` before a page is sent, so icons are there at the first paint. |
 | `rules.py` | Every form check (names, phone, money, measurements, stock quantities) in one place. |
 | `measurements.py` | Versioned measurements: `save_new_version`, `find_current`, `same_values`, `history_for_customer`. |
 | `payments.py` | `get_balance` and `add_payment`. |
 | `production.py` | The three stages and the ONE function that changes a stage: `change_stage()`. |
 | `templates/` | `base.html` (head), `layout.html` (shell), `_sidebar.html`, `_header.html`, `_macros.html`, one file per page. |
-| `static/` | `tahian.css` (generated Tailwind), `app.js` (icons only), fonts, logo, Alpine, Lucide. |
+| `static/` | `tahian.css` (generated Tailwind), `app.js` (small helpers, row click, icon fallback), fonts, logo, Alpine, Lucide. |
 | `tailwind/` | Source for the generated stylesheet (`styles.css`, `theme.js`). Authored, not generated. |
 | `database/` | Your verified `schema.sql`, `seed.sql`, `verify.sql`, plus optional migrations. |
 | `scripts/` | `create_user.py`, `reset_password.py`, `check_setup.py`, `check_css_classes.py`. |
@@ -93,3 +94,13 @@
 - **Kanban search is client-side.** All cards are already on the page, so the browser just hides the ones that do not match (`matches()` in `kanban.html`).
 - **Adjustment reasons** depend on direction: the server compares the new quantity with the current one and accepts only the reasons in `ADJUST_REASONS["increase" or "decrease"]`.
 
+
+## Phase 5 ideas to explain
+
+- **The QR is only an address.** `helpers.qr_svg(text)` asks the `segno` package for the picture. The slip passes `APP_BASE_URL + "/o/<order id>"`; nothing else goes in.
+- **Scanning never changes data.** `GET /o/<id>` (`orders.scan`) only redirects: Tailor → `/my-work/<id>` (`tailor_work.one_order`, 403 unless the order is assigned to that tailor and not Claimed), Owner/Staff → Order Details.
+  The change happens only when the person presses the button: a POST with CSRF to the existing `/orders/<id>/stage`, which calls the same `change_stage()` as every other screen.
+- **Why `APP_BASE_URL` and not the request's Host header:** the Host header comes from the sender, so it could be forged. The setting comes from `.env`.
+- **Return after sign in:** `safe_next_url()` accepts only local paths, so `?next=/o/1042` works and `?next=https://evil.example` is ignored.
+- **Row click:** one handler in `app.js` for every `<tr data-href="...">` (Dashboard and Orders). It ignores clicks on links, buttons and form controls.
+- **Why pages flashed:** icons were empty boxes until `app.js` ran after the first paint, and fonts swapped in late. Now `after_request` calls `icons.fill_icons()` (icons already inside the HTML) and the fonts use `font-display: block` (they are preloaded). Details in `docs/PHASE5-REPORT.md`.

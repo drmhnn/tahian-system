@@ -3,6 +3,10 @@
 Always select **`tahian_db`** in pgAdmin 4 (right-click `tahian_db` → Query Tool) before running a script. Open a script with the
 Open File button, press **F5** with nothing selected, and read the Messages / Data Output tabs. Nothing here drops or reseeds the database.
 
+## Phase 5: no database change
+
+The QR code needs no table or column (it holds only the web address of an order). Nothing to run; do not drop or reseed `tahian_db`. `database/verify.sql` (29 PASS) and `003_verify.sql` (10 PASS) are unchanged.
+
 ## Phase 4: one small migration (003, pickup SMS)
 
 Run on your existing `tahian_db` (back up first if you like). **Nothing is dropped, deleted or reseeded; no SMS is created for existing orders.**

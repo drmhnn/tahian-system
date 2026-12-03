@@ -43,6 +43,10 @@ class Config:
     SMS_TIMEOUT_SECONDS = int(os.environ.get("SMS_TIMEOUT_SECONDS", "10"))
     SMS_MAX_ATTEMPTS = 3   # automatic tries in total for one pickup SMS (the first send plus up to two retries)
 
+    # The address printed in job-slip QR codes. It must be reachable from the phone that scans it (see docs/QR.md).
+    # It is never taken from the browser's Host header, so nobody can make a slip point somewhere else.
+    APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://127.0.0.1:5000").strip().rstrip("/")
+
     # Browsers may keep static files (CSS, fonts, images) for a day. The file's change
     # time is added to the link, so a changed file is downloaded again.
     SEND_FILE_MAX_AGE_DEFAULT = 86400

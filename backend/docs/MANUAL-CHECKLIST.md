@@ -49,3 +49,12 @@ Run the app with `DEMO_DATE=2026-10-28` for these steps. Tick each box.
 - [ ] A Tailor gets 403 on Order Details; the My Work page shows no phone number or SMS text.
 - [ ] Offline (phone or Chrome DevTools → Network → Offline): on My Work tap **Mark Ready for Pickup**: the card says "Waiting to sync. Not saved yet." Go online: it saves by itself and the card moves to the pickup shelf. The Order Details page shows the stage once only.
 - [ ] Live SMS (only if you have a Semaphore account): follow `docs/SMS.md` §8 with **your own** number and `SMS_ALLOWED_RECIPIENTS` set.
+
+**Phase 5 additions**
+- [ ] `pip install -r requirements.txt` finishes (adds `segno`). Open a job slip: a square QR code appears next to the order number and the page prints as one A5 page (use the browser's Print preview; no app menu in the print).
+- [ ] Dashboard → Recent Orders: clicking anywhere on a row opens that order; the ORD link still works; clicking a link or button inside a row does not open it twice.
+- [ ] Dashboard → Ready for Pickup: each entry opens **its own** order. "View all"/the Orders link still opens the list.
+- [ ] Follow `docs/QR.md` (set `APP_BASE_URL`, run without `--debug`, firewall for Private networks). Scan a printed slip with the phone camera: sign in → the order opens → **nothing changes yet** → press Mark Ready for Pickup → the order becomes Ready and the SMS record is created once (simulation).
+- [ ] Scan the same slip again: the page says "On the pickup shelf" with no button (after it is Claimed the page is refused); no second SMS. Signed in as the other tailor: access refused. After the Owner reassigns the order, the old tailor is refused and the new one can use the same slip.
+- [ ] Moving between Dashboard, Orders, Customers, Inventory: the sidebar and icons stay steady (no empty icon boxes). Please say if you still see any flash, with the browser and device.
+- [ ] Table headings are dark grey on a pale grey bar; the Reports cards keep their colours (Cash green, GCash blue, Total dark).

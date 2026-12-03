@@ -13,6 +13,7 @@ from werkzeug.exceptions import HTTPException
 import db
 import helpers
 import security
+from icons import fill_icons
 from config import Config
 from views import auth, customers, dashboard, inventory, kanban, orders, reports, search, tailor_work, tailors
 
@@ -27,6 +28,8 @@ def create_app(test_config=None):
         raise RuntimeError("SECRET_KEY is not set. Copy .env.example to .env and fill it in.")
     if not app.config["DATABASE_URL"]:
         raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
+    if not app.config["APP_BASE_URL"].startswith(("http://", "https://")):
+        raise RuntimeError("APP_BASE_URL must start with http:// or https:// (for example http://192.168.1.20:5000).")
     app.permanent_session_lifetime = timedelta(hours=app.config["SESSION_HOURS"])
 
     # Database connection is closed at the end of every request.
@@ -71,6 +74,13 @@ def create_app(test_config=None):
         if request.endpoint != "static":
             # Private pages must not be kept by the browser (Back after sign-out).
             response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.after_request
+    def draw_icons_on_the_server(response):
+        # Icons are drawn here, before the page is sent, so they are there at the first paint (see icons.py).
+        if response.mimetype == "text/html" and not response.direct_passthrough:
+            response.set_data(fill_icons(response.get_data(as_text=True)))
         return response
 
     # Friendly error pages. Real error details stay in the server log, never on screen.

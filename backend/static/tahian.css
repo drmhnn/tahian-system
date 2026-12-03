@@ -2330,7 +2330,7 @@ video {
 
   font-weight: 100 900;
 
-  font-display: swap;
+  font-display: block;
 
   src: url('assets/fonts/inter.woff2') format('woff2');
 }
@@ -2342,7 +2342,7 @@ video {
 
   font-weight: 700;
 
-  font-display: swap;
+  font-display: block;
 
   src: url('assets/fonts/plus-jakarta-sans-700.woff2') format('woff2');
 }
