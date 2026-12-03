@@ -3,6 +3,11 @@
 Always select **`tahian_db`** in pgAdmin 4 (right-click `tahian_db` → Query Tool) before running a script. Open a script with the
 Open File button, press **F5** with nothing selected, and read the Messages / Data Output tabs. Nothing here drops or reseeds the database.
 
+## Phase 3: no database change
+
+Phase 3 (Reports, global search, the seven corrections) uses the existing tables only. `stock_logs.reason` is free text (its only rule is "not empty"),
+so the new adjustment reasons needed no constraint change and old stock log rows keep their old wording. Nothing to run.
+
 ## A. You already have `tahian_db` (your situation) — run only these two scripts
 
 1. **Back up first (recommended):** right-click `tahian_db` → Backup… → Format "Custom" → save the file.

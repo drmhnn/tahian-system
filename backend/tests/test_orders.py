@@ -166,28 +166,65 @@ def test_payments_are_staff_and_owner_only(client, clean_db):
     assert post(client, "/orders/1043/payments", {"amount": "10", "payment_method": "Cash"}).status_code == 403
 
 
-def test_only_the_owner_assigns_and_toggles_rush(client, clean_db, db_connection):
+def history_counts(db):
+    """Row counts of every table that must NOT change when only the tailor changes."""
+    return [db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("order_stage_logs", "payments", "stock_logs", "notification_logs")]
+
+
+def test_owner_and_staff_assign_but_tailor_cannot(client, clean_db, db_connection):
     login(client, "demo_staff")
     oid = order_id_of(make_order(client, make_customer(client), tailor_id=""))
-    assert post(client, f"/orders/{oid}/assign", {"tailor_id": "1"}).status_code == 403
-    assert post(client, f"/orders/{oid}/rush", {"is_rush": "yes"}).status_code == 403
+    tailor = lambda: db_connection.execute("SELECT tailor_id FROM orders WHERE order_id = %s", (oid,)).fetchone()[0]
+    before = history_counts(db_connection)
+    post(client, f"/orders/{oid}/assign", {"tailor_id": "1"})                     # Staff assigns
+    assert tailor() == 1
+    post(client, f"/orders/{oid}/assign", {"tailor_id": "2"})                     # Staff reassigns
+    assert tailor() == 2
+    post(client, f"/orders/{oid}/assign", {"tailor_id": "3"})                     # inactive tailor refused
+    assert tailor() == 2
+    post(client, f"/orders/{oid}/assign", {"tailor_id": "abc"})                   # nonsense refused
+    assert tailor() == 2
+    post(client, f"/orders/{oid}/assign", {"tailor_id": ""})                      # Leave unassigned
+    assert tailor() is None
+    assert history_counts(db_connection) == before                                # no payments, stock, notification or stage rows
     post(client, "/logout")
     login(client, "demo_owner")
-    tailor = lambda: db_connection.execute("SELECT tailor_id FROM orders WHERE order_id = %s", (oid,)).fetchone()[0]
-    post(client, f"/orders/{oid}/assign", {"tailor_id": "2"})
-    assert tailor() == 2
-    post(client, f"/orders/{oid}/assign", {"tailor_id": "3"})                  # inactive tailor refused
-    assert tailor() == 2
-    post(client, f"/orders/{oid}/assign", {"tailor_id": ""})                   # Leave unassigned
-    assert tailor() is None
+    post(client, f"/orders/{oid}/assign", {"tailor_id": "1"})                     # Owner still can
+    assert tailor() == 1
+    post(client, "/logout")
+    login(client, "demo_tailor")
+    assert post(client, f"/orders/{oid}/assign", {"tailor_id": "2"}).status_code == 403
+    assert tailor() == 1
+
+
+def test_staff_sees_assign_controls_and_rush_stays_owner_only(client, clean_db, db_connection):
+    login(client, "demo_staff")
+    oid = order_id_of(make_order(client, make_customer(client), tailor_id=""))
+    assert "Change tailor" in client.get(f"/orders/{oid}").data.decode()
+    assert "Assign tailor" in client.get("/production").data.decode()
+    assert post(client, f"/orders/{oid}/rush", {"is_rush": "yes"}).status_code == 403          # unrelated permission not widened
+    assert "Mark as Rush" not in client.get(f"/orders/{oid}").data.decode()
+    post(client, "/logout")
+    login(client, "demo_owner")
     post(client, f"/orders/{oid}/rush", {"is_rush": "yes"})
     assert db_connection.execute("SELECT is_rush FROM orders WHERE order_id = %s", (oid,)).fetchone()[0] is True
 
 
-def test_claimed_orders_cannot_be_reassigned(client):
-    login(client, "demo_owner")
-    response = post(client, "/orders/1039/assign", {"tailor_id": "1"}, follow_redirects=True)
-    assert b"can no longer be reassigned" in response.data
+def test_staff_can_choose_a_tailor_when_creating_an_order(client, clean_db, db_connection):
+    login(client, "demo_staff")
+    oid = order_id_of(make_order(client, make_customer(client), tailor_id="2"))
+    assert db_connection.execute("SELECT tailor_id FROM orders WHERE order_id = %s", (oid,)).fetchone()[0] == 2
+
+
+def test_claimed_orders_cannot_be_reassigned(client, db_connection):
+    before = db_connection.execute("SELECT tailor_id FROM orders WHERE order_id = 1039").fetchone()[0]
+    for who in ("demo_owner", "demo_staff"):
+        login(client, who)
+        response = post(client, "/orders/1039/assign", {"tailor_id": "1"}, follow_redirects=True)
+        assert b"can no longer be reassigned" in response.data
+        assert "Change tailor" not in client.get("/orders/1039").data.decode()
+        post(client, "/logout")
+    assert db_connection.execute("SELECT tailor_id FROM orders WHERE order_id = 1039").fetchone()[0] == before
 
 
 def test_orders_list_filters(client):
@@ -209,3 +246,19 @@ def test_job_slip_has_real_data(client):
     html = client.get("/orders/1043/slip").data.decode()
     assert "Morsons HOME Industries" in html and "Demo tailoring instructions" in html and "₱1,300.00" in html
     assert "Quantity" in html and "morsons-logo.png" in html and "not available yet" in html
+
+
+def test_payment_modal_opens_from_the_unpaid_warning_link(client):
+    login(client, "demo_staff")
+    unpaid = client.get("/orders/1043?pay=1").data.decode()                         # balance 1300
+    assert "payOpen: true" in unpaid and 'value="1300.00"' in unpaid                  # modal opens with the real balance
+    assert "payOpen: false" in client.get("/orders/1043").data.decode()               # normal visit: closed
+    assert "payOpen: false" in client.get("/orders/1040?pay=1").data.decode()         # fully paid: nothing to pay, stays closed
+    assert "claim.pay" in client.get("/production").data.decode()                     # the Kanban warning links to ?pay=1
+
+
+def test_whole_order_row_is_clickable_but_the_id_link_remains(client):
+    login(client, "demo_staff")
+    html = client.get("/orders").data.decode()
+    assert "window.location.href = '/orders/1043'" in html and "cursor-pointer" in html
+    assert 'aria-label="Open order 1043 for' in html and "closest('a, button, input, select, label')" in html

@@ -76,7 +76,9 @@
         <tbody class="divide-y divide-line">
           {% for o in orders %}
           {% set open_order = o.stage != 'claimed' %}
-          <tr class="group h-[68px] whitespace-nowrap transition hover:bg-soft/70 focus-within:bg-soft/70">
+          {# The whole row opens the order. Clicks on a link, button or form control keep their own job. #}
+          <tr class="group h-[68px] cursor-pointer whitespace-nowrap transition hover:bg-soft/70 focus-within:bg-soft/70"
+              onclick="if (!event.target.closest('a, button, input, select, label')) window.location.href = '{{ url_for('orders.detail', order_id=o.order_id) }}'">
             <td class="px-4 font-semibold tabular-nums sm:pl-5 {% if open_order and o.due_state == 'overdue' %}shadow-[inset_4px_0_0_var(--wine)]{% elif open_order and o.due_state == 'today' %}shadow-[inset_4px_0_0_var(--brand)]{% endif %}">
               <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" aria-label="Open order {{ o.order_id }} for {{ o.customer_name }}" class="rounded text-ink underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">ORD {{ o.order_id }}</a>
             </td>

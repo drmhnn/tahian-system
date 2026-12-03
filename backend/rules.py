@@ -266,7 +266,11 @@ def check_tailor(form):
 MATERIAL_CATEGORIES = {"Fabric": "Fabrics", "Thread": "Threads", "Hardware": "Hardware / Notions"}
 UNITS = {"m": "Meters", "pcs": "Pieces", "spools": "Spools"}
 WHOLE_NUMBER_UNITS = ("pcs", "spools")          # countable things cannot be 2.5
-ADJUST_REASONS = ("Material Used", "Damaged", "Stock Count Correction", "Other")
+# The reason must fit the direction of the adjustment (raising or lowering the quantity). Old stock log rows keep their old wording.
+ADJUST_REASONS = {
+    "increase": ("Restock / Purchase", "Returned material", "Stock correction", "Other"),
+    "decrease": ("Material used", "Damaged material", "Missing material", "Stock correction", "Other"),
+}
 MAX_QUANTITY_STOCK = Decimal("100000")
 
 

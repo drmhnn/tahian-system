@@ -1,4 +1,4 @@
-# TahiAN — Flask + PostgreSQL (Phase 2: core backend)
+# TahiAN — Flask + PostgreSQL (Phase 3: reports and search)
 
 Tailoring management system for Morsons HOME Industries (CCC181 / ISY108).
 
@@ -8,7 +8,13 @@ There are no Cutting, Sewing or Fitting stages anywhere in the running applicati
 What works now (tested, see `docs/STATUS.md` for the honest detail): login and roles (Owner, Staff, Tailor), Dashboard,
 Customers and measurement history, Orders (quantity, Rush, due date, leave unassigned), Payments and balances, Order Details,
 printable job slip, three-column Kanban, Tailor workspace (own orders, "Mark Ready for Pickup"), Manage Tailors (Owner),
-Inventory (add, restock, adjust, stock history). **Not built yet:** Reports/CSV, SMS, QR, offline sync, material allocation.
+Inventory (add, restock, adjust, stock history), **Reports with CSV export (Owner only)** and **global search** in the header.
+**Not built yet:** SMS, QR, offline sync, material allocation.
+
+## Upgrading from Phase 2 (your database is already migrated)
+
+**No database change is needed for Phase 3.** Do not run any SQL. Replace the project files, keep your `.env`, and run `python app.py`.
+(The older Phase 2 migration `002_three_stage_workflow.sql` is only for databases that still have the old stages.)
 
 ## IMPORTANT for an existing database: run the migration first
 
@@ -60,4 +66,4 @@ If you add new classes, rebuild: `npx --yes tailwindcss@3.4.17 --config tailwind
 
 `docs/DATABASE-SETUP.md` (pgAdmin steps) · `docs/STATUS.md` (what is done, tested, missing, decisions to approve) ·
 `docs/CHANGES.md` (files added/modified/removed) · `docs/PROJECT-GUIDE.md` (file guide and key functions for the code defense) ·
-`docs/MANUAL-CHECKLIST.md` (what to click through on your PC and phone).
+`docs/MANUAL-CHECKLIST.md` (what to click through on your PC and phone) · `docs/PHASE3-REPORT.md` (Phase 3 report).

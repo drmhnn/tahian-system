@@ -27,7 +27,8 @@
 | `views/tailor_work.py` | The tailor's own orders and the Mark Ready button. |
 | `views/tailors.py` | Manage Tailors (Owner only). |
 | `views/inventory.py` | Materials, restock, adjust, stock history. |
-| `views/coming_soon.py` | Temporary page for Reports only. Delete when Reports is built. |
+| `views/reports.py` | Reports page and CSV export (Owner only). `build_report()` is the one function behind both. |
+| `views/search.py` | `/search.json` for the header search box; results depend on the role. |
 | `rules.py` | Every form check (names, phone, money, measurements, stock quantities) in one place. |
 | `measurements.py` | Versioned measurements: `save_new_version`, `find_current`, `same_values`, `history_for_customer`. |
 | `payments.py` | `get_balance` and `add_payment`. |
@@ -70,3 +71,15 @@
 - **Legacy history.** Old Cutting/Sewing/Fitting rows were converted to In Progress; the original word is kept in `legacy_*` audit columns that the app never reads as a stage.
 - **Pages with pop-ups** use Alpine.js (`x-data`) and send forms with `postForm()` in `static/app.js`; the server replies with JSON (`ok`, `errors`) and ALWAYS re-checks everything.
 - **Tests** (`tests/`) use the Flask test client against a real PostgreSQL database and delete the rows they create (`clean_db` fixture).
+
+## Phase 3 ideas to explain
+
+- **Reports use the payments table.** Cash = SUM of payments with method Cash and a payment date inside the period; GCash likewise; Total = Cash + GCash.
+  An order paid in three payments is three rows, each counted once, on its own date. Claimed Orders are counted by `claimed_date`, not by payment or order date.
+- **One function, two outputs.** `build_report(start, end)` feeds both the page and the CSV, so they can never disagree.
+- **Period checks** (`read_period`): the dates must be real, start not after end, end not in the future, at most 92 days. Otherwise a message is shown (the CSV answers 400).
+- **CSV safety.** The `csv` module quotes commas and quotes. `safe_cell()` puts an apostrophe before text starting with `= + - @` so Excel cannot run it as a formula.
+- **Search is server-side.** `globalSearch()` in `app.js` waits 200 ms after typing, asks `/search.json?q=...`, and shows the answer with `x-text` (plain text). The server decides what each role may see.
+- **Kanban search is client-side.** All cards are already on the page, so the browser just hides the ones that do not match (`matches()` in `kanban.html`).
+- **Adjustment reasons** depend on direction: the server compares the new quantity with the current one and accepts only the reasons in `ADJUST_REASONS["increase" or "decrease"]`.
+

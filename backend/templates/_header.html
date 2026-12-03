@@ -4,7 +4,29 @@
     <i class="h-5 w-5" data-lucide="menu"></i>
   </button>
 
-  {# Global search is added here in Phase 3. #}
+  {# Global search: types, waits a moment, asks /search.json and lists the results in groups. The code is globalSearch() in app.js. #}
+  <tahian-search x-data="globalSearch()" @click.outside="close()" @keydown.escape.window="close()">
+    <i class="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="search"></i>
+    <input type="search" x-model="text" @input="typed()" @focus="find()" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter="go($event)"
+           autocomplete="off" role="combobox" :aria-expanded="isOpen" aria-autocomplete="list" aria-controls="global-search-results"
+           placeholder="{{ 'Search your orders' if g.user.role == 'tailor' else 'Search TahiAN' }}"
+           aria-label="{{ 'Search your assigned orders' if g.user.role == 'tailor' else 'Search customers, orders, or materials' }}"
+           class="h-10 w-full rounded-lg border border-line bg-canvas pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50"/>
+    <div id="global-search-results" class="tahian-search-panel" role="listbox" x-show="isOpen" x-cloak>
+      <p class="tahian-search-note" x-show="note" x-text="note"></p>
+      <template x-for="group in groups" :key="group.label">
+        <div>
+          <p class="tahian-search-heading" x-text="group.total > group.items.length ? group.label + ' (showing ' + group.items.length + ' of ' + group.total + ')' : group.label"></p>
+          <template x-for="item in group.items" :key="item.url + item.title">
+            <a :href="item.url" role="option" class="tahian-search-item" :class="flat.indexOf(item) === active ? 'is-active' : ''" :aria-selected="flat.indexOf(item) === active">
+              <span class="tahian-search-title" x-text="item.title"></span>
+              <span class="tahian-search-sub" x-text="item.sub"></span>
+            </a>
+          </template>
+        </div>
+      </template>
+    </div>
+  </tahian-search>
 
   <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
     <span class="hidden h-9 w-9 place-items-center rounded-full bg-soft text-ink sm:grid">

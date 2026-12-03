@@ -45,8 +45,8 @@ def index():
         params += [like_pattern(q)] * 3
     if low_only:
         where.append("current_qty <= min_threshold")      # covers Low Stock and Out of Stock
-    items = query_all(
-        "SELECT * FROM inventory_items WHERE " + " AND ".join(where) + " ORDER BY name, item_id", params)
+    # Newest material first (item_id grows with every new material, so it shows when the item was added).
+    items = query_all("SELECT * FROM inventory_items WHERE " + " AND ".join(where) + " ORDER BY item_id DESC", params)
     for item in items:
         item["status"] = stock_status(item["current_qty"], item["min_threshold"])
 
@@ -111,7 +111,7 @@ def restock(item_id):
 @bp.route("/inventory/<int:item_id>/adjust", methods=["POST"])
 @roles_required("owner", "staff")
 def adjust(item_id):
-    """Set the quantity to what is really on the shelf. A reason is required."""
+    """Set the quantity to what is really on the shelf. A reason is required and must fit the direction (up or down)."""
     item = lock_item(item_id)
     if item is None:
         rollback()
@@ -123,8 +123,11 @@ def adjust(item_id):
     elif new_quantity == item["current_qty"]:
         errors["new_quantity"] = "That is the same as the current stock. Nothing to adjust."
     reason = request.form.get("reason", "")
-    if reason not in ADJUST_REASONS:
-        errors["reason"] = "Choose a reason."
+    if "new_quantity" not in errors:
+        # The allowed reasons depend on whether the stock goes up or down.
+        direction = "increase" if new_quantity > item["current_qty"] else "decrease"
+        if reason not in ADJUST_REASONS[direction]:
+            errors["reason"] = "Choose a reason for %s stock." % ("increasing" if direction == "increase" else "decreasing")
     note = clean_text(request.form.get("note"))[:200]
     if reason == "Other" and not note:
         errors["note"] = "Explain the reason."

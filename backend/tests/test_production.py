@@ -41,38 +41,64 @@ def test_kanban_shows_three_columns_in_order(client):
     assert client.get("/production").status_code == 403
 
 
-def test_kanban_sorting(client, clean_db, db_connection):
+def positions(html, *ids):
+    """Where each card is in the page (cards of an earlier column come first, then the next column)."""
+    return [html.index(f"ORD {oid}</span>") for oid in ids]
+
+
+def test_kanban_sorting_rush_first_in_both_active_columns(client, clean_db, db_connection):
     login(client, "demo_owner")
-    late = new_order(client, due_date="2026-10-28")
-    rush_later = new_order(client, due_date="2026-12-20", is_rush="on")
-    early = new_order(client, due_date="2026-10-29")
-    html = client.get("/production").data.decode()
-    position = lambda oid: html.index(f"ORD {oid}</span>")
-    assert position(1042) < position(rush_later) < position(1043)         # Rush first (earliest promised date among them)
-    assert position(1043) < position(late) < position(early)             # then by promised date; same date by order number
-    # An overdue order goes ahead of one that is only due today. (Made overdue by moving its dates back.)
-    overdue = new_order(client, due_date="2026-10-28")
+    plain_late = new_order(client, due_date="2026-12-20")
+    plain_early = new_order(client, due_date="2026-12-01")
+    rush_late = new_order(client, due_date="2026-12-25", is_rush="on")
+    rush_early = new_order(client, due_date="2026-12-05", is_rush="on")
+    overdue = new_order(client, due_date="2026-11-30")           # overdue, but NOT rush: must not jump ahead of Rush
     db_connection.execute("UPDATE orders SET order_date = '2026-10-01', due_date = '2026-10-05' WHERE order_id = %s", (overdue,))
     db_connection.commit()
+    expected = [rush_early, rush_late, overdue, plain_early, plain_late]       # Rush by date, then everyone else by date
+    for column in ("in_progress", "ready"):
+        if column == "ready":
+            for oid in expected:
+                move(client, oid, "ready", "in_progress")
+        html = client.get("/production").data.decode()
+        mine = sorted(expected, key=lambda oid: positions(html, oid)[0])
+        assert mine == expected, column
+        assert all(oid in mine for oid in expected)
+    # An order with no promised date goes last of its priority group.
+    db_connection.execute("UPDATE orders SET due_date = NULL WHERE order_id = %s", (rush_early,))
+    db_connection.commit()
     html = client.get("/production").data.decode()
-    assert html.index(f"ORD {overdue}</span>") < html.index("ORD 1043</span>")
-    # Ready column: earliest promised date first
-    for oid in (late, early):
-        move(client, oid, "ready", "in_progress")
+    assert positions(html, rush_late)[0] < positions(html, rush_early)[0] < positions(html, overdue)[0]
+
+
+def test_sorting_stays_correct_after_a_stage_change(client, clean_db):
+    login(client, "demo_owner")
+    rush = new_order(client, due_date="2026-12-25", is_rush="on")
+    plain = new_order(client, due_date="2026-12-01")
+    move(client, plain, "ready", "in_progress")
+    move(client, rush, "ready", "in_progress")
     html = client.get("/production").data.decode()
-    assert html.index(f"ORD {late}</span>") < html.index(f"ORD {early}</span>")
+    assert positions(html, rush)[0] < positions(html, plain)[0]                 # Rush leads the Ready column too
+    move(client, plain, "in_progress", "ready")                                  # back to In Progress
+    html = client.get("/production").data.decode()
+    assert positions(html, plain)[0] < positions(html, rush)[0]                 # In Progress column now comes before Ready
 
 
 def test_claimed_column_newest_claim_first(client, clean_db, db_connection):
     login(client, "demo_owner")
-    a, b = new_order(client, down_payment="1000"), new_order(client, down_payment="1000")
-    for oid in (a, b):
+    a, b, c = (new_order(client, down_payment="1000") for _ in range(3))
+    for oid in (a, b, c):
         move(client, oid, "ready", "in_progress")
-        move(client, oid, "claimed", "ready")
-    db_connection.execute("UPDATE orders SET order_date = '2026-10-10', claimed_date = '2026-10-20' WHERE order_id = %s", (a,))
+    move(client, a, "claimed", "ready")
+    move(client, b, "claimed", "ready")                                          # b claimed after a, on the same day
+    db_connection.execute("UPDATE orders SET order_date = '2026-10-10' WHERE order_id = %s", (c,))
+    db_connection.commit()                                       # (an open change would lock the row for the app)
+    move(client, c, "claimed", "ready")
+    db_connection.execute("UPDATE orders SET claimed_date = '2026-10-20' WHERE order_id = %s", (c,))     # c claimed on an earlier day
     db_connection.commit()
     html = client.get("/production").data.decode()
-    assert html.index(f"ORD {b}</span>") < html.index(f"ORD {a}</span>")      # claimed 10-28 before 10-20
+    pa, pb, pc = positions(html, a, b, c)
+    assert pb < pa < pc            # newest day first; on the same day the later claim first
 
 
 def test_stage_flow_history_and_claim_date(client, clean_db, db_connection):
@@ -169,13 +195,11 @@ def test_tailor_cannot_reach_management_pages(client):
     assert post(client, "/orders/1043/assign", {"tailor_id": "1"}).status_code == 403
 
 
-def test_owner_assign_from_kanban_card(client):
-    login(client, "demo_owner")
-    html = client.get("/production").data.decode()
-    assert "Change tailor" in html
-    post(client, "/logout")
-    login(client, "demo_staff")
-    assert "Change tailor" not in client.get("/production").data.decode()
+def test_kanban_assign_controls_for_owner_and_staff(client):
+    for who in ("demo_owner", "demo_staff"):
+        login(client, who)
+        assert "Change tailor" in client.get("/production").data.decode()
+        post(client, "/logout")
 
 
 def test_kanban_filters_and_search(client):
@@ -184,7 +208,11 @@ def test_kanban_filters_and_search(client):
     assert "ORD 1041" in html and "ORD 1042" not in html
     html = client.get("/production?tailor=unassigned").data.decode()
     assert "ORD 1039" in html and "ORD 1043" not in html
-    assert "ORD 1043" in client.get("/production?q=ORD+1043").data.decode()
+    # Search is done in the browser: every card is on the page and carries its search text.
+    html = client.get("/production?q=ORD+1043").data.decode()
+    import re
+    assert re.search(r'"text":\s*"ord 1043 ', html) and re.search(r'"text":\s*"ord 1042 ', html)
+    assert 'search: "ORD 1043"' in html                      # ?q= only pre-fills the search box
     assert client.get("/production?q=%25&tailor=zzz").status_code == 200
 
 

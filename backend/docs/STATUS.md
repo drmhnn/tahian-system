@@ -1,4 +1,4 @@
-# TahiAN status record (Phase 2 checkpoint)
+# TahiAN status record (Phase 3 checkpoint)
 
 Legend: **Done+tested** = built and covered by automated tests that were actually run (details in §2).
 **Partial** = part exists. **Not started** = not built. "Needs your PC" = could not be checked in the build environment (§2).
@@ -15,16 +15,16 @@ Legend: **Done+tested** = built and covered by automated tests that were actuall
 | FR-06–FR-08 Orders, quantity, Rush, due date, Leave Unassigned | Done+tested | Due date cannot be before the order date. |
 | Payments (initial, partial, full), history, balance | Done+tested | Overpayment refused (row locked). Payment kind derived automatically. Demo "reset payment" removed. Claiming never marks an order paid. |
 | US-09 / FR-17 Claim with unpaid-balance warning | Done+tested | Warning screen, explicit confirmation, claim date saved. |
-| US-03 / FR-10 Assign / reassign tailor | Done+tested | Owner only, active tailors only. Inactive tailors stay on their old orders. |
+| US-03 / FR-10 Assign / reassign tailor | Done+tested | **Owner and Staff** (approved in Phase 3), active tailors only, never on Claimed orders; Tailors refused. Inactive tailors stay on their old orders. Rush changes stay Owner-only. |
 | Manage Tailors (Owner) | Done+tested | Add, edit, activate/deactivate, link a login account. |
-| FR-11 Kanban (3 columns) | Done+tested (server) / Needs your PC (drag in your browser) | Sort rules, search, filters, tailor controls, drag-and-drop and buttons all use the one `change_stage()` function. Drag-and-drop was exercised in headless Chromium only through the button path; do the checklist for dragging. |
+| FR-11 Kanban (3 columns) | Done+tested | Instant search while typing, Rush first then earliest due in In Progress and Ready, newest claim first in Claimed. Drag-and-drop was driven in headless Chromium and moved a card; please also try it on your own browser. |
 | Tailor workspace | Done+tested | Own orders only, measurements, instructions, one button: Mark Ready for Pickup. Phone layout checked in headless Chromium at 390 px. |
 | Job slip | Done+tested (content) / Needs your PC (print) | Logo, order, customer, garment, quantity, measurements, tailor, dates, notes, payment info, A5 print CSS. **QR is a placeholder box that says "QR code not available yet"; it does nothing.** |
 | US-05 / FR-13–FR-15 Inventory | Done+tested | Add, restock, adjust (reason required), search, category and Low Stock Only filters, red/amber rows, stock history with user and time. No negative stock. |
 | FR-13 Material allocation / deduction | **Not started (open)** | Stock is never reduced automatically. `order_materials` exists only as a foundation. Needs the client's rules (which material, how much per garment). Adjust → "Material Used" records usage by hand. |
-| US-10 / FR-18 Reports, CSV export | **Not started (Phase 3)** | Reports page is still a "not connected yet" page. |
+| US-10 / FR-18 Reports, CSV export | Done+tested | Owner only. Cash/GCash from recorded payments by payment date; Claimed Orders by claim date; Today / Last 7 / Last 30 Days / Custom (max 92 days). CSV matches the screen. See PHASE3-REPORT.md. |
 | Dashboard on real data | Done+tested | Uses the three stages. Cash/GCash totals and richer figures belong to Reports. |
-| Global search | **Not started (Phase 3)** | Orders and Customers pages have their own search. |
+| Global search | Done+tested | Header search: customers, orders, materials (+ tailors for the Owner). Tailors only find their own unfinished orders. No money in results. |
 | US-06 / FR-16 SMS | **Not started** | Needs provider, credentials, consent. Simulated messages must be labelled as simulated; real SMS must never go to demo customers; an SMS failure must never block a stage update. |
 | QR completion | **Not started** | Will call the same `change_stage()`. |
 | FR-12 / NFR-05 Offline sync | **Not started** | The `request_id` repeat protection exists; queueing and conflict handling do not. |
@@ -32,8 +32,9 @@ Legend: **Done+tested** = built and covered by automated tests that were actuall
 
 ## 2. What was actually tested
 
-- **108 automated tests passed** (pytest, Flask test client against a real PostgreSQL 16 server loaded with the project's `schema.sql` + `seed.sql`):
-  accounts and sign-in, dashboard figures, customers, orders, payments, stage rules and Tailor limits, Kanban order, Manage Tailors, inventory.
+- **137 automated tests passed** in the build environment (Phase 3). The Phase 2 list below still applies; Phase 3 added tests for Reports, CSV, global search, Staff assignment, Rush sorting and adjustment reasons. Details: PHASE3-REPORT.md §7.
+- Tests ran with pytest and the Flask test client against a real PostgreSQL 16 server loaded with the project's `schema.sql` + `seed.sql`
+  (Phase 2 alone: 108 tests: accounts, dashboard, customers, orders, payments, stage rules, Manage Tailors, inventory).
 - **Migration 002** was run on a database built from the *old* schema (verify: 26 PASS before, 29 PASS after), run a second time (safe), and the
   result was compared with a fresh `schema.sql` + `seed.sql` install: identical structure.
 - `database/verify.sql`: 29 of 29 PASS after the tests (the tests remove their own rows).
@@ -53,7 +54,7 @@ Legend: **Done+tested** = built and covered by automated tests that were actuall
 ## 3. Decisions for the group / client to approve
 
 1. **Three stages replace Cutting/Sewing/Fitting** (your instruction). Old history is kept in audit-only columns. The SRS and diagrams are outdated on this point.
-2. **Who may do what.** Tailor: only own orders, only In Progress → Ready. Staff: customers, orders, payments, inventory, any one-step stage move **except undoing a claim**. Owner: everything, including undoing a claim, assigning/reassigning tailors, Rush changes after creation, tailors and (later) reports. Tailors cannot claim.
+2. **Who may do what.** Tailor: only own orders, only In Progress → Ready. Staff: customers, orders, payments, inventory, assigning/reassigning tailors, any one-step stage move **except undoing a claim**. Owner: everything, including undoing a claim, Rush changes after creation, Manage Tailors and Reports. Tailors cannot claim or assign.
 3. Payment kind (down payment / partial / full) is worked out from the amount, not chosen by the user.
 4. Changing measurements in an order creates a **new current version**; unchanged numbers reuse the existing record.
 5. A customer's type (individual/bulk) is locked once the customer has orders.

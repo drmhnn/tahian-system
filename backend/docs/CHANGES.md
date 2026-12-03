@@ -1,27 +1,30 @@
-# Files added, modified and removed (Phase 2)
+# Files added, modified and removed
 
-Starting point: your Phase 1 project (with your local `app.py` `__main__` block, `requirements.txt` and `.env.example`, all kept).
+## Phase 3 (from the Phase 2 ZIP you uploaded; that ZIP was byte-for-byte the build I had tested)
 
-## Added
-- **Database:** `database/migrations/002_three_stage_workflow.sql`, `database/migrations/002_verify.sql`
-- **Python:** `rules.py` (all form checks), `measurements.py` (versioned measurements), `payments.py` (balance, add payment), `production.py` (stage rules and `change_stage()`),
-  `views/customers.py`, `views/orders.py`, `views/kanban.py`, `views/tailors.py`, `views/inventory.py`
-- **Templates:** `customers.html`, `customer_profile.html`, `orders.html`, `order_new.html`, `order_detail.html`, `job_slip.html`, `kanban.html`, `tailors.html`, `inventory.html`,
-  `_customer_modal.html`, `_garment_picker.html`, `_measure_inputs.html`
-- **Tests:** `tests/test_customers.py`, `test_orders.py`, `test_production.py`, `test_inventory.py`
-- **Docs:** `docs/MANUAL-CHECKLIST.md`
+**Added**
+- `views/reports.py` (Reports page, `build_report()`, CSV export)
+- `views/search.py` (`/search.json` for the header search)
+- `templates/reports.html`
+- `tests/test_reports.py`, `tests/test_search.py`
+- `docs/PHASE3-REPORT.md`
 
-## Modified
-- `database/schema.sql`, `seed.sql`, `verify.sql`: three-stage rules, legacy audit columns, 29 checks (for fresh installs only; an existing database uses migration 002).
-- `app.py` (new blueprints, template filters; your `__main__` block kept), `helpers.py` (stage labels, `inches`, `cust_id`, `stock_status`), `views/dashboard.py`, `views/tailor_work.py` (rewritten),
-  `views/coming_soon.py` (only Reports remains).
-- `templates/_macros.html`, `layout.html`, `dashboard.html`, `tailor_work.html`; `static/app.js` (`postForm`, `measurementForm`).
-- `scripts/check_setup.py` (checks the workflow migration), `tests/conftest.py` (cleanup fixture and helpers).
-- `README.md`, `docs/STATUS.md`, `docs/DATABASE-SETUP.md`, `docs/PROJECT-GUIDE.md`.
+**Modified**
+- `app.py` (registers `reports` and `search`; the placeholder pages are gone)
+- `views/kanban.py` (sort rules; search moved to the browser; card list for the search), `templates/kanban.html` (instant search, tailor controls for Staff, payment link)
+- `views/orders.py` (Staff may assign; Order Details gets the tailor list for Owner and Staff), `templates/order_detail.html` (`?pay=1` opens the payment window; Change tailor for Staff), `templates/orders.html` (clickable rows)
+- `views/inventory.py` (newest first; reason must match direction), `rules.py` (`ADJUST_REASONS` is now two lists), `templates/inventory.html` (adjust window shows the right reasons)
+- `templates/_header.html` (search box), `static/app.js` (`globalSearch()`)
+- Tests: `test_orders.py`, `test_production.py`, `test_inventory.py` updated for the new rules
+- `README.md`, `docs/STATUS.md`, `docs/DATABASE-SETUP.md`, `docs/PROJECT-GUIDE.md`, `docs/MANUAL-CHECKLIST.md`
 
-## Removed
-- The "coming soon" placeholders for Orders, Kanban, Customers, Tailors and Inventory.
-- Prototype features: the demo payment reset, the demo "Notify" button, localStorage data. Nothing from the old Cutting/Sewing/Fitting workflow remains in the running app.
+**Removed**
+- `views/coming_soon.py`, `templates/coming_soon.html` (Reports was the last placeholder)
 
-## Not changed
-`static/tahian.css` (generated; not rebuilt, no new classes), the Charcoal & Amber design, `requirements.txt`, `.env.example`, `database/migrations/001_optional_app_role.sql`.
+**Not changed:** the database (no migration), `static/tahian.css` (no new classes were needed; the CSS check shows 0 missing), `requirements.txt`, `.env.example`, design.
+
+## Phase 2 (earlier)
+
+Added: the migration scripts, `rules.py`, `measurements.py`, `payments.py`, `production.py`, views for customers/orders/kanban/tailors/inventory, their templates and tests.
+Modified: schema/seed/verify (three stages), `app.py`, `helpers.py`, dashboard and tailor workspace, shared templates, `static/app.js`, `scripts/check_setup.py`.
+Removed: placeholder pages for Orders, Kanban, Customers, Tailors, Inventory; prototype demo features (payment reset, Notify button, localStorage).

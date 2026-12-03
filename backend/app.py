@@ -14,7 +14,7 @@ import db
 import helpers
 import security
 from config import Config
-from views import auth, coming_soon, customers, dashboard, inventory, kanban, orders, tailor_work, tailors
+from views import auth, customers, dashboard, inventory, kanban, orders, reports, search, tailor_work, tailors
 
 
 def create_app(test_config=None):
@@ -45,8 +45,8 @@ def create_app(test_config=None):
     app.register_blueprint(kanban.bp)
     app.register_blueprint(tailors.bp)
     app.register_blueprint(inventory.bp)
-    for page in coming_soon.blueprints:
-        app.register_blueprint(page)
+    app.register_blueprint(reports.bp)
+    app.register_blueprint(search.bp)
 
     # Things every template can use.
     app.jinja_env.filters["peso"] = helpers.peso

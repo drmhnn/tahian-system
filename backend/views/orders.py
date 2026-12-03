@@ -217,10 +217,9 @@ def detail(order_id):
     history = query_all(
         """SELECT l.*, u.full_name AS user_name FROM order_stage_logs l JOIN users u ON u.user_id = l.user_id
            WHERE l.order_id = %s ORDER BY l.log_id DESC""", (order_id,))
-    is_owner = g.user["role"] == "owner"
     return render_template(
         "order_detail.html", order=order, money=money, measurement=measurement, payments=payments, history=history,
-        options=move_options(g.user, order), is_owner=is_owner, tailors=active_tailors() if is_owner else [],
+        options=move_options(g.user, order), is_owner=g.user["role"] == "owner", tailors=active_tailors(),
         methods=PAYMENT_METHODS, ask_claim=request.args.get("claim") == "confirm", request_id=str(uuid.uuid4()),
         format_mobile=format_mobile)
 
@@ -268,9 +267,9 @@ def move(order_id):
 
 
 @bp.route("/orders/<int:order_id>/assign", methods=["POST"])
-@roles_required("owner")
+@roles_required("owner", "staff")
 def assign(order_id):
-    """Owner only. Assign, reassign or clear the tailor of an order that is not claimed yet."""
+    """Owner and Staff. Assign, reassign or clear the tailor of an order that is not claimed yet. Tailors are refused (403)."""
     order = query_one("SELECT order_id, stage, tailor_id FROM orders WHERE order_id = %s FOR UPDATE", (order_id,))
     back = safe_next_url(request.form.get("next")) or url_for("orders.detail", order_id=order_id)
     if order is None:

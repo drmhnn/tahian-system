@@ -8,7 +8,7 @@
 {% set unpaid = order.balance > 0 %}
 {% set detail_url = url_for('orders.detail', order_id=order.order_id) %}
 {% set next_label = {'ready': 'Mark Ready for Pickup', 'claimed': 'Release to Customer'} %}
-<div class="space-y-4 lg:space-y-5" x-data="{ claimOpen: {{ 'true' if ask_claim and unpaid and options.next == 'claimed' else 'false' }}, payOpen: false }" @keydown.escape.window="claimOpen = false; payOpen = false">
+<div class="space-y-4 lg:space-y-5" x-data="{ claimOpen: {{ 'true' if ask_claim and unpaid and options.next == 'claimed' else 'false' }}, payOpen: {{ 'true' if request.args.get('pay') == '1' and unpaid else 'false' }} }" @keydown.escape.window="claimOpen = false; payOpen = false">
   <nav class="text-xs font-medium sm:text-sm"><a href="{{ url_for('orders.index') }}" class="hover:text-ink hover:underline">Orders</a> / <span class="text-ink">ORD {{ order.order_id }}</span></nav>
 
   <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -120,7 +120,7 @@
           {% if order.claimed_date %}<div class="flex justify-between gap-3 py-1.5"><dt>Claimed on</dt><dd class="font-semibold">{{ order.claimed_date | short_date }}</dd></div>{% endif %}
           <div class="flex justify-between gap-3 py-1.5"><dt>Created by</dt><dd class="font-semibold">{{ order.created_by_name }}</dd></div>
         </dl>
-        {% if is_owner and order.stage != 'claimed' %}
+        {% if order.stage != 'claimed' %}
         <form method="post" action="{{ url_for('orders.assign', order_id=order.order_id) }}" class="mt-3 flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
           <input type="hidden" name="next" value="{{ detail_url }}"/>

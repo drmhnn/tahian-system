@@ -1,4 +1,4 @@
-// TahiAN shared browser script. It only draws icons.
+// TahiAN shared browser script: it draws icons and runs a few small helpers (postForm, measurementForm, globalSearch).
 // Data, login and permissions are handled by the Flask server, not here.
 
 // Each <i data-lucide="name"> placeholder is replaced with the matching Lucide SVG icon.
@@ -113,6 +113,47 @@ function measurementForm(garments, fieldSets, saveUrl) {
       if (result.status === 422) { this.errors = result.data.errors || {}; return; }
       if (!result.data.ok) { this.message = result.data.message || 'The measurements could not be saved.'; return; }
       window.location.assign(result.data.profile_url);
+    },
+  };
+}
+
+// Global search box in the header. The server decides what this person may find; this code only shows the answer.
+// Result names are typed by staff, so they are shown with x-text (plain text, never as HTML).
+function globalSearch() {
+  let latest = 0;                                             // numbers the requests so a slow old answer cannot replace a newer one
+  let timer = null;                                           // waits a moment after the last key before asking the server
+  return {
+    text: '', groups: [], note: '', isOpen: false, active: -1,
+    get flat() { return this.groups.flatMap((group) => group.items); },      // all results in one list, for the arrow keys
+    typed() { clearTimeout(timer); timer = setTimeout(() => this.find(), 200); },
+    close() { clearTimeout(timer); latest++; this.isOpen = false; this.active = -1; },     // also forgets a search that is still waiting
+    async find() {
+      clearTimeout(timer);
+      const text = this.text.trim();
+      if (text === '') { this.close(); return; }
+      const mine = ++latest;
+      try {
+        const response = await fetch('/search.json?q=' + encodeURIComponent(text), { headers: { Accept: 'application/json' } });
+        const data = await response.json();
+        if (mine !== latest) return;
+        this.groups = data.groups;
+        this.note = data.short ? 'Type at least 2 characters to search.' : (data.groups.length === 0 ? 'No customers, orders or materials match "' + text + '".' : '');
+      } catch (problem) {
+        if (mine !== latest) return;
+        this.groups = [];
+        this.note = 'Search is not available right now. Try again.';
+      }
+      this.active = -1;
+      this.isOpen = true;
+    },
+    move(step) {
+      if (!this.isOpen) { this.find(); return; }
+      const count = this.flat.length;
+      if (count) this.active = this.active === -1 ? (step === 1 ? 0 : count - 1) : (this.active + step + count) % count;
+    },
+    go(event) {
+      const target = this.flat[this.active] || this.flat[0];
+      if (this.isOpen && target) { event.preventDefault(); window.location.assign(target.url); }
     },
   };
 }

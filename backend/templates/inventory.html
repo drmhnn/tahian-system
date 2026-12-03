@@ -78,7 +78,7 @@
               <div class="inline-flex items-center gap-2">
                 <button type="button" @click="openRestock({{ {'id': item.item_id, 'name': item.name, 'unit': item.unit, 'whole': item.unit in whole_units} | tojson | forceescape }})" aria-label="Restock {{ item.name }}"
                         class="inline-flex h-9 items-center rounded-lg border border-brand bg-surface px-3 text-sm font-semibold text-accent transition hover:bg-brand hover:text-ink">Restock</button>
-                <button type="button" @click="openAdjust({{ {'id': item.item_id, 'name': item.name, 'unit': item.unit, 'whole': item.unit in whole_units, 'current': item.current_qty | inches} | tojson | forceescape }})" aria-label="Adjust stock of {{ item.name }}"
+                <button type="button" @click="openAdjust({{ {'id': item.item_id, 'name': item.name, 'unit': item.unit, 'whole': item.unit in whole_units, 'current': item.current_qty | inches, 'amount': item.current_qty | float} | tojson | forceescape }})" aria-label="Adjust stock of {{ item.name }}"
                         class="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition hover:bg-soft">Adjust</button>
                 <a href="{{ url_for('inventory.index', item=item.item_id, category=None if category == 'All' else category, q=q or None, low='1' if low_only else None) }}#history" aria-label="Stock history of {{ item.name }}"
                    class="inline-flex h-9 items-center rounded-lg px-2 text-sm font-semibold text-accent hover:bg-soft">History</a>
@@ -206,15 +206,16 @@
         <p class="text-sm">Current stock: <span class="font-semibold tabular-nums" x-text="target ? target.current + ' ' + target.unit : ''"></span></p>
         <div>
           <label for="inv-newqty" class="mb-1.5 block text-sm font-semibold text-ink">Actual quantity on hand <span class="text-wine">*</span></label>
-          <div class="relative"><input id="inv-newqty" name="new_quantity" type="text" :inputmode="target && target.whole ? 'numeric' : 'decimal'" maxlength="10" :class="errors.new_quantity ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-16 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="target ? target.unit : ''"></span></div>
+          <div class="relative"><input id="inv-newqty" name="new_quantity" type="text" x-model="newQuantity" @input="keepReasonValid()" :inputmode="target && target.whole ? 'numeric' : 'decimal'" maxlength="10" :class="errors.new_quantity ? 'border-wine' : 'border-line focus:border-brand'" class="h-11 w-full rounded-lg border bg-surface pl-3.5 pr-16 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted" x-text="target ? target.unit : ''"></span></div>
           <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.new_quantity" x-text="errors.new_quantity"></p>
         </div>
         <div>
           <label for="inv-reason" class="mb-1.5 block text-sm font-semibold text-ink">Reason for adjustment <span class="text-wine">*</span></label>
-          <select id="inv-reason" name="reason" x-model="reason" :class="errors.reason ? 'border-wine' : 'border-line'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">
-            <option value="">Choose reason</option>
-            {% for r in reasons %}<option>{{ r }}</option>{% endfor %}
+          <select id="inv-reason" name="reason" x-model="reason" :disabled="direction === ''" :class="errors.reason ? 'border-wine' : 'border-line'" class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 disabled:opacity-60 sm:text-[15px]">
+            <option value="" x-text="direction === '' ? 'Enter the new quantity first' : 'Choose reason'"></option>
+            <template x-for="r in reasonList" :key="r"><option :value="r" x-text="r"></option></template>
           </select>
+          <p class="mt-1.5 text-[13px] text-muted" x-show="direction !== ''" x-text="direction === 'increase' ? 'Stock is going up.' : 'Stock is going down.'"></p>
           <p class="mt-1.5 text-sm font-medium text-wine" x-show="errors.reason" x-text="errors.reason"></p>
         </div>
         <div>
@@ -233,12 +234,21 @@
 <script>
   // Alpine state for the three pop-ups. The SERVER checks everything again and decides.
   function inventoryPage() {
+    const reasons = {{ reasons | tojson }};                               // {increase: [...], decrease: [...]}
     const usual = { Fabric: 'm', Thread: 'spools', Hardware: 'pcs' };    // suggested unit for each category
     return {
-      dialog: null, target: null, saving: false, errors: {}, message: '', category: '', unit: '', reason: '',
+      dialog: null, target: null, saving: false, errors: {}, message: '', category: '', unit: '', reason: '', newQuantity: '',
+      // Adjust: is the typed quantity above or below the current stock? That decides which reasons are offered.
+      get direction() {
+        const typed = parseFloat(String(this.newQuantity).replace(',', '.'));
+        if (!this.target || isNaN(typed) || typed < 0 || typed === this.target.amount) return '';
+        return typed > this.target.amount ? 'increase' : 'decrease';
+      },
+      get reasonList() { return reasons[this.direction] || []; },
+      keepReasonValid() { if (!this.reasonList.includes(this.reason)) this.reason = ''; },
       get whole() { return this.unit === 'pcs' || this.unit === 'spools'; },
       suggestUnit() { if (this.unit === '' && usual[this.category]) this.unit = usual[this.category]; },
-      reset() { this.errors = {}; this.message = ''; this.reason = ''; },
+      reset() { this.errors = {}; this.message = ''; this.reason = ''; this.newQuantity = ''; },
       openAdd() { this.reset(); this.category = ''; this.unit = ''; this.dialog = 'add'; },
       openRestock(item) { this.reset(); this.target = item; this.dialog = 'restock'; },
       openAdjust(item) { this.reset(); this.target = item; this.dialog = 'adjust'; },
