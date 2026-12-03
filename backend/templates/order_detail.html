@@ -104,6 +104,27 @@
           <div class="flex justify-between gap-3 py-1.5"><dt>Name</dt><dd class="text-right font-semibold"><a href="{{ url_for('customers.profile', customer_id=order.customer_id) }}" class="hover:underline">{{ order.customer_name }}</a></dd></div>
           <div class="flex justify-between gap-3 py-1.5"><dt>Mobile</dt><dd class="font-semibold tabular-nums"><a href="tel:{{ order.mobile_number }}" class="hover:underline">{{ format_mobile(order.mobile_number) }}</a></dd></div>
           <div class="flex justify-between gap-3 py-1.5"><dt>Type</dt><dd class="font-semibold">{{ order.customer_type }}</dd></div>
+          {# Pickup SMS status (Owner and Staff only; this page is not open to Tailors). #}
+          {% if sms or order.stage != 'in_progress' %}
+          <div class="flex justify-between gap-3 py-1.5" id="sms-status"><dt>Pickup SMS</dt>
+            <dd class="text-right font-semibold">
+              {% if sms %}
+              <span class="inline-flex h-7 items-center rounded-full px-2.5 text-[13px] font-semibold {% if sms.shown == 'failed' %}bg-rosebg text-wine{% elif sms.shown == 'accepted' %}bg-sage text-moss{% else %}bg-soft text-ink{% endif %}">{{ sms.label }}</span>
+              {% else %}<span class="font-medium text-muted">Not sent (Ready before automatic SMS began)</span>{% endif %}
+            </dd>
+          </div>
+          {% if sms %}
+          <p class="py-1 text-[13px] text-muted">{% if sms.shown == 'accepted' %}The provider accepted the message. This does not confirm it reached the phone.{% elif sms.shown == 'simulated' %}Test mode: the message was recorded, not sent.{% elif sms.shown == 'unknown' %}We could not tell whether it was sent. Retrying may send a second text.{% elif sms.shown == 'pending' %}Sending now. Refresh in a moment.{% endif %}
+            {% if sms.error_message %}{{ sms.error_message }}{% endif %}
+            {% if sms.attempt_number > 1 %}(Attempt {{ sms.attempt_number }}){% endif %}</p>
+          {% if sms.can_retry %}
+          <form method="post" action="{{ url_for('orders.retry_sms', order_id=order.order_id) }}" class="pt-1">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <button type="submit" class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-accent transition hover:bg-soft"><i class="h-4 w-4" data-lucide="refresh-cw"></i> Retry SMS</button>
+          </form>
+          {% endif %}
+          {% endif %}
+          {% endif %}
         </dl>
       </section>
 

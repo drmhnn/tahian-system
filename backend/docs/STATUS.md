@@ -1,4 +1,4 @@
-# TahiAN status record (Phase 3 checkpoint)
+# TahiAN status record (Phase 4 checkpoint)
 
 Legend: **Done+tested** = built and covered by automated tests that were actually run (details in §2).
 **Partial** = part exists. **Not started** = not built. "Needs your PC" = could not be checked in the build environment (§2).
@@ -21,18 +21,20 @@ Legend: **Done+tested** = built and covered by automated tests that were actuall
 | Tailor workspace | Done+tested | Own orders only, measurements, instructions, one button: Mark Ready for Pickup. Phone layout checked in headless Chromium at 390 px. |
 | Job slip | Done+tested (content) / Needs your PC (print) | Logo, order, customer, garment, quantity, measurements, tailor, dates, notes, payment info, A5 print CSS. **QR is a placeholder box that says "QR code not available yet"; it does nothing.** |
 | US-05 / FR-13–FR-15 Inventory | Done+tested | Add, restock, adjust (reason required), search, category and Low Stock Only filters, red/amber rows, stock history with user and time. No negative stock. |
-| FR-13 Material allocation / deduction | **Not started (open)** | Stock is never reduced automatically. `order_materials` exists only as a foundation. Needs the client's rules (which material, how much per garment). Adjust → "Material Used" records usage by hand. |
+| FR-13 Material allocation / deduction | **Pending confirmation (not implemented)** | Stock is never reduced automatically. `order_materials` exists only as a foundation. The documents give no rules; seven questions for the client are in `docs/MATERIALS.md`. Adjust → "Material Used" records usage by hand. |
+| Orders: Most urgent sort, Rush only filter, sort labels | Done+tested | Phase 3 corrections 2.1–2.3. Default stays "Newest first". |
+| Ctrl+K / Cmd+K search shortcut | Done+tested (headless Chromium) | Phase 3 correction 2.4. Please also try your own browser. |
 | US-10 / FR-18 Reports, CSV export | Done+tested | Owner only. Cash/GCash from recorded payments by payment date; Claimed Orders by claim date; Today / Last 7 / Last 30 Days / Custom (max 92 days). CSV matches the screen. See PHASE3-REPORT.md. |
 | Dashboard on real data | Done+tested | Uses the three stages. Cash/GCash totals and richer figures belong to Reports. |
 | Global search | Done+tested | Header search: customers, orders, materials (+ tailors for the Owner). Tailors only find their own unfinished orders. No money in results. |
-| US-06 / FR-16 SMS | **Not started** | Needs provider, credentials, consent. Simulated messages must be labelled as simulated; real SMS must never go to demo customers; an SMS failure must never block a stage update. |
+| US-06 / FR-16 SMS | **Done+tested in simulation and with mocked HTTP; real sending NOT tested** | One text when an order first becomes Ready (`sms.py`, `docs/SMS.md`). Simulation by default; live mode via Semaphore needs your account and the one-real-message test (SMS.md §8). Failures never block the move; statuses pending/simulated/accepted/failed/unknown; Retry for Owner/Staff; bounded automatic retry script. "Delivered" is never claimed. **Provider choice needs approval.** |
 | QR completion | **Not started** | Will call the same `change_stage()`. |
-| FR-12 / NFR-05 Offline sync | **Not started** | The `request_id` repeat protection exists; queueing and conflict handling do not. |
+| FR-12 / NFR-05 Offline sync | **Partial (minimal)** | Tailor's "Mark Ready for Pickup" is queued in the browser when offline and sent when back online; duplicates and stale updates are refused by the server. The page must already be open (no PWA/service worker). Approval needed for more: `docs/OFFLINE.md`. |
 | Smoother navigation (no page flash) | Not started | Optional. |
 
 ## 2. What was actually tested
 
-- **137 automated tests passed** in the build environment (Phase 3). The Phase 2 list below still applies; Phase 3 added tests for Reports, CSV, global search, Staff assignment, Rush sorting and adjustment reasons. Details: PHASE3-REPORT.md §7.
+- **194 automated tests passed** in the build environment (Phase 4: 137 from Phase 3 + 57 new for sorting/Rush filter, search shortcut wiring, SMS and the offline server rules). Kinds of tests in the SMS file: simulation tests (provider never contacted), mocked-HTTP tests (our code against fake provider answers) — **no real SMS was ever sent and real provider behaviour is untested**. Browser checks (headless Chromium): Ctrl+K/Cmd+K on 4 pages and 3 roles, Rush filter with other controls, the offline queue and the Order Details SMS block. Phase 3 had 137 tests. The Phase 2 list below still applies; Phase 3 added tests for Reports, CSV, global search, Staff assignment, Rush sorting and adjustment reasons. Details: PHASE3-REPORT.md §7.
 - Tests ran with pytest and the Flask test client against a real PostgreSQL 16 server loaded with the project's `schema.sql` + `seed.sql`
   (Phase 2 alone: 108 tests: accounts, dashboard, customers, orders, payments, stage rules, Manage Tailors, inventory).
 - **Migration 002** was run on a database built from the *old* schema (verify: 26 PASS before, 29 PASS after), run a second time (safe), and the
@@ -59,9 +61,9 @@ Legend: **Done+tested** = built and covered by automated tests that were actuall
 4. Changing measurements in an order creates a **new current version**; unchanged numbers reuse the existing record.
 5. A customer's type (individual/bulk) is locked once the customer has orders.
 6. **Added feature, with reason:** Manage Tailors can link a tailor to a login account. Without it a Tailor cannot sign in to see their own orders.
-7. The demo "Notify" button was dropped (no SMS exists yet; a fake button would mislead).
+7. The demo "Notify" button was dropped (a fake button would mislead). The real automatic SMS replaces it.
 8. The Kanban Claimed column shows the 40 most recent claims to stay fast; older claims are on the Orders page.
-9. Material deduction rules (see above) and offline sync scope still need the client.
+9. Material deduction rules (`docs/MATERIALS.md`), the SMS provider (Semaphore chosen by us, `docs/SMS.md`) and the offline scope (`docs/OFFLINE.md`) still need your adviser / the client.
 10. The Use Case Diagram's generalization arrows would give Tailors Staff functions; the code follows the written requirements instead. The Class Diagram and ERD do not show `order_stage_logs`, `is_rush`, `payment_kind`, the legacy audit columns, etc. The diagrams need updating.
 
 ## 4. Known limitations
@@ -69,8 +71,8 @@ Legend: **Done+tested** = built and covered by automated tests that were actuall
 - Single-shop scale: pages list 25 orders at a time; no export yet.
 - Tailors who change page rapidly on a very slow connection may see a "page out of date, reload" message when two people move the same order (this is the stale-update protection working).
 - Demo date mode (`DEMO_DATE`) shows a banner; leave it empty for real use.
-- SMS, QR, offline sync, Reports, CSV, global search and material allocation: see §1.
+- QR, full offline mode and material allocation: see §1.
 
 ## 5. External dependencies still needed
 
-SMS provider, credentials, credits, test recipient and customer consent. HTTPS hosting for real use and for phone QR scanning.
+Semaphore account, API key, credits and an approved test number (SMS.md §8); customer consent for SMS (client). HTTPS hosting for real use and for phone QR scanning.

@@ -262,3 +262,99 @@ def test_whole_order_row_is_clickable_but_the_id_link_remains(client):
     html = client.get("/orders").data.decode()
     assert "window.location.href = '/orders/1043'" in html and "cursor-pointer" in html
     assert 'aria-label="Open order 1043 for' in html and "closest('a, button, input, select, label')" in html
+
+
+# ---------------------------------------------------------------- Phase 4: sort labels, Most urgent, Rush-only filter
+
+def listed_ids(client, url):
+    """The order numbers on the Orders page, in the order they are shown (each once)."""
+    import re
+    seen = []
+    for number in re.findall(r'aria-label="Open order (\d+) for', client.get(url).data.decode()):
+        if int(number) not in seen:
+            seen.append(int(number))
+    return seen
+
+
+def make_sort_orders(client, db_connection):
+    """Rush A (due 20 Nov), Rush B (due 10 Nov), C and D (both due 5 Nov, not rush), and two Claimed orders."""
+    made = {}
+    for key, due in (("A", "2026-11-20"), ("B", "2026-11-10"), ("C", "2026-11-05"), ("D", "2026-11-05"), ("E", "2026-11-01"), ("F", "2026-11-02")):
+        made[key] = order_id_of(make_order(client, make_customer(client), due_date=due, tailor_id="1"))
+    db_connection.execute("UPDATE orders SET is_rush = true WHERE order_id IN (%s, %s)", (made["A"], made["B"]))
+    db_connection.execute("UPDATE orders SET stage = 'claimed', claimed_date = '2026-10-29' WHERE order_id = %s", (made["E"],))
+    db_connection.execute("UPDATE orders SET stage = 'claimed', claimed_date = '2026-10-30' WHERE order_id = %s", (made["F"],))
+    db_connection.commit()
+    return made
+
+
+def test_sort_labels_are_clear_and_not_duplicated(client):
+    login(client, "demo_staff")
+    html = client.get("/orders").data.decode()
+    for label in ("Newest first", "Most urgent", "Due date: latest first"):
+        assert html.count(">%s</option>" % label) == 1
+    assert "Due date: most urgent" not in html and "Sort: Newest first" not in html
+    assert '<option value="default" selected>' in html                       # the default stays "Newest first"
+    assert listed_ids(client, "/orders")[0] == listed_ids(client, "/orders?sort=default")[0] == max(listed_ids(client, "/orders"))
+    assert listed_ids(client, "/orders?sort=nonsense") == listed_ids(client, "/orders")      # unknown sort -> default
+
+
+def test_most_urgent_puts_rush_first_then_other_open_orders_then_claimed(client, clean_db, db_connection):
+    login(client, "demo_owner")
+    m = make_sort_orders(client, db_connection)
+    order = listed_ids(client, "/orders?sort=urgent")
+    mine = [i for i in order if i in m.values()]
+    # Rush by earliest due date; other open orders by due date (tie: lower order number first); Claimed by latest claim date.
+    assert mine == [m["B"], m["A"], m["C"], m["D"], m["F"], m["E"]]
+    # The seeded Rush order (1042) comes before my Rush orders, and every Claimed order is after every open order.
+    assert order.index(1042) < order.index(m["B"])
+    open_positions = [order.index(i) for i in order if i not in (1039, 1040, m["E"], m["F"])]
+    claimed_positions = [order.index(i) for i in (1039, 1040, m["E"], m["F"])]
+    assert max(open_positions) < min(claimed_positions)
+    assert order.index(m["F"]) < order.index(m["E"]) < order.index(1040) < order.index(1039)   # claim dates 30 Oct, 29 Oct, 20 Oct, 5 Oct
+    assert listed_ids(client, "/orders?sort=urgent") == order                  # the same every time
+
+
+def test_due_date_latest_first_and_newest_first(client, clean_db, db_connection):
+    login(client, "demo_owner")
+    m = make_sort_orders(client, db_connection)
+    latest = listed_ids(client, "/orders?sort=latest")
+    assert latest.index(m["A"]) < latest.index(m["B"]) < latest.index(m["D"]) < latest.index(m["C"])    # 20, 10 Nov, then 5 Nov (higher id first)
+    newest = listed_ids(client, "/orders")
+    assert newest == sorted(newest, reverse=True)
+
+
+def test_rush_only_filter_combines_with_other_filters(client, clean_db, db_connection):
+    login(client, "demo_owner")
+    m = make_sort_orders(client, db_connection)
+    ids = lambda url: listed_ids(client, url)
+    rush_only = ids("/orders?rush=1")
+    assert 1042 in rush_only and m["A"] in rush_only and m["B"] in rush_only
+    assert m["C"] not in rush_only and 1043 not in rush_only and 1041 not in rush_only
+    assert m["C"] in ids("/orders")                                           # no Rush filter = everything again
+    # Combined with stage, payment, due date, tailor, search and sort.
+    assert set(ids("/orders?rush=1&stage=in_progress&tailor=1")) == {m["A"], m["B"]} | ({1042} if 1042 in ids("/orders?stage=in_progress&tailor=1") else set())
+    assert ids("/orders?rush=1&stage=claimed") == []                          # claimed orders are never Rush
+    assert ids("/orders?rush=1&q=%d" % m["A"]) == [m["A"]]
+    assert ids("/orders?rush=1&q=%d" % m["C"]) == []
+    assert ids("/orders?rush=1&due=today") == [1042]
+    assert ids("/orders?rush=1&pay=paid") == [i for i in ids("/orders?rush=1") if i in ids("/orders?pay=paid")]
+    assert ids("/orders?rush=1&sort=urgent")[:3] == [1042, m["B"], m["A"]]
+
+
+def test_rush_filter_is_kept_by_tabs_pagination_and_updates_counts(client, clean_db, db_connection):
+    login(client, "demo_staff")
+    m = make_sort_orders(client, db_connection)
+    html = client.get("/orders?rush=1&sort=urgent").data.decode()
+    assert 'aria-checked="true"' in html and '<input type="hidden" name="rush" value="1"/>' in html        # the selects keep it too
+    assert "rush=1" in html.split('aria-label="Filter by stage"')[1].split('role="switch"')[0]        # stage tabs keep the filter
+    switch = html.split('role="switch"')[0].rsplit("<a ", 1)[1]
+    assert "rush=1" not in switch and "sort=urgent" in switch                                      # the switch turns Rush off and keeps the sort
+    plain = client.get("/orders").data.decode()
+    assert "Rush only" in plain and 'aria-checked="false"' in plain and 'name="rush"' not in plain
+    rush_total = db_connection.execute("SELECT count(*) FROM orders WHERE is_rush").fetchone()[0]
+    assert "of <span class=\"tabular-nums\">%d</span> orders" % rush_total in html          # the footer count follows the filter
+    assert client.get("/orders?rush=banana").status_code == 200 and "ORD %d" % m["C"] in client.get("/orders?rush=banana").data.decode()
+    post(client, "/logout")
+    login(client, "demo_tailor")
+    assert client.get("/orders?rush=1").status_code == 403                          # Tailors still cannot open the Orders list

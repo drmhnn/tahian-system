@@ -103,3 +103,22 @@ def test_header_has_the_search_box_on_every_page(client):
     post(client, "/logout")
     login(client, "demo_tailor")
     assert 'placeholder="Search your orders"' in client.get("/my-work").data.decode()
+
+
+def test_ctrl_k_shortcut_is_wired_once_on_every_role(client):
+    """The shortcut itself runs in the browser (checked manually and with a browser script); here we check the wiring."""
+    script = client.get("/static/app.js").data.decode()
+    assert "shortcut(event)" in script and "event.preventDefault()" in script and "ctrlKey || event.metaKey" in script
+    for who, page in (("demo_owner", "/"), ("demo_staff", "/orders"), ("demo_tailor", "/my-work")):
+        login(client, who)
+        html = client.get(page).data.decode()
+        assert html.count('@keydown.window="shortcut($event)"') == 1 and html.count('x-ref="box"') == 1, who      # one listener, one search box
+        assert '@keydown.escape.window="close()"' in html                                                        # Escape closes the results
+        post(client, "/logout")
+
+
+def test_tailor_search_after_shortcut_still_only_finds_own_orders(client):
+    login(client, "demo_tailor")
+    data = search(client, "ORD 104")
+    titles = [item["title"] for group in data["groups"] for item in group["items"]]
+    assert set(groups_of(data)) <= {"Orders"} and all("ORD" in t for t in titles)

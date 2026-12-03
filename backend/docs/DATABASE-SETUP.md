@@ -3,6 +3,18 @@
 Always select **`tahian_db`** in pgAdmin 4 (right-click `tahian_db` → Query Tool) before running a script. Open a script with the
 Open File button, press **F5** with nothing selected, and read the Messages / Data Output tabs. Nothing here drops or reseeds the database.
 
+## Phase 4: one small migration (003, pickup SMS)
+
+Run on your existing `tahian_db` (back up first if you like). **Nothing is dropped, deleted or reseeded; no SMS is created for existing orders.**
+1. Open `database/migrations/003_pickup_sms.sql` in a Query Tool on `tahian_db`, run it once (F5). Safe to run twice (it prints a "skipping" notice).
+   It adds `message_text` and `retryable` to `notification_logs` and lets `recipient` be empty.
+2. Open `database/migrations/003_verify.sql`, run it: all **10** rows must say **PASS**. Then `database/verify.sql` still shows 29 PASS on the demo data
+   (the row "Notification logs" counts 0 on a freshly seeded database; after you try the SMS feature it will say CHECK, which is expected).
+3. `python scripts/check_setup.py` prints "Pickup SMS columns - OK".
+
+A fresh install (section B) already contains these columns; migration 003 is then not needed (tested: a Phase 3 database + 003 has exactly the same
+`notification_logs` structure as a fresh install).
+
 ## Phase 3: no database change
 
 Phase 3 (Reports, global search, the seven corrections) uses the existing tables only. `stock_logs.reason` is free text (its only rule is "not empty"),
@@ -46,8 +58,8 @@ has exactly the same structure as a migrated one.)
 | `order_stage_logs` | Every stage change: who, when, previous/new stage, unique `request_id` (repeat protection). Two `legacy_*` columns hold the pre-migration detailed stage (audit only). |
 | `inventory_items` | Materials with `current_qty`, `min_threshold`, `unit`. Stock status is calculated: 0 = Out of Stock; above 0 and at or below minimum = Low Stock; above minimum = In Stock. |
 | `stock_logs` | Every quantity change (initial / restock / adjust) with user, reason, time. A quantity and its log row are saved in one transaction. |
-| `order_materials` | **Foundation only.** Planned link between an order and the material it uses. Nothing writes to it yet; stock is never deducted automatically. |
-| `notification_logs` | **Foundation only** for SMS attempts. Nothing sends or writes SMS yet. |
+| `order_materials` | **Foundation only.** Planned link between an order and the material it uses. Nothing writes to it yet; stock is never deducted automatically (pending client rules: `docs/MATERIALS.md`). |
+| `notification_logs` | Pickup SMS attempts, one row per attempt: `stage_log_id` (the Ready event it belongs to), `attempt_number`, `status` (pending / simulated / accepted / failed / unknown; `delivered` is reserved and never set), `recipient`, `message_text`, `provider_message_id`, `error_message`, `retryable`. Rules in `docs/SMS.md`. |
 
 ## Demo accounts
 

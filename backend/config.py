@@ -32,6 +32,17 @@ class Config:
     # you may set DEMO_DATE=2026-10-28. Leave it empty in real use.
     DEMO_DATE = os.environ.get("DEMO_DATE", "").strip()
 
+    # Pickup SMS (see docs/SMS.md). "simulation" (the default) builds and records the message but contacts nobody.
+    # Real texting needs SMS_MODE=live plus the provider key below.
+    SMS_MODE = os.environ.get("SMS_MODE", "simulation").strip().lower()
+    SMS_SHOP_NAME = os.environ.get("SMS_SHOP_NAME", "Morsons HOME Industries").strip() or "Morsons HOME Industries"
+    SEMAPHORE_API_KEY = os.environ.get("SEMAPHORE_API_KEY", "").strip()
+    SEMAPHORE_SENDER_NAME = os.environ.get("SEMAPHORE_SENDER_NAME", "").strip()   # optional; empty = your account's default
+    # Optional safety list for testing: when set, live mode texts ONLY these numbers (comma-separated, 09XXXXXXXXX).
+    SMS_ALLOWED_RECIPIENTS = [n.strip() for n in os.environ.get("SMS_ALLOWED_RECIPIENTS", "").split(",") if n.strip()]
+    SMS_TIMEOUT_SECONDS = int(os.environ.get("SMS_TIMEOUT_SECONDS", "10"))
+    SMS_MAX_ATTEMPTS = 3   # automatic tries in total for one pickup SMS (the first send plus up to two retries)
+
     # Browsers may keep static files (CSS, fonts, images) for a day. The file's change
     # time is added to the link, so a changed file is downloaded again.
     SEND_FILE_MAX_AGE_DEFAULT = 86400

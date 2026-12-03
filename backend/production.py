@@ -4,6 +4,7 @@ page and the tailor's workspace."""
 from db import commit, execute, query_one
 from helpers import business_today
 from payments import get_balance
+from sms import queue_pickup_sms, send_notification
 
 STAGES = ["in_progress", "ready", "claimed"]
 
@@ -73,10 +74,16 @@ def change_stage(order_id, new_stage, user, expected_stage, confirm_unpaid=False
 
     claimed_date = business_today() if new_stage == "claimed" else None
     execute("UPDATE orders SET stage = %s, claimed_date = %s WHERE order_id = %s", (new_stage, claimed_date, order_id))
-    execute(
+    log = execute(
         """INSERT INTO order_stage_logs (order_id, user_id, previous_stage, new_stage, request_id)
-           VALUES (%s, %s, %s, %s, %s::uuid)""",
+           VALUES (%s, %s, %s, %s, %s::uuid) RETURNING log_id""",
         (order_id, user["user_id"], order["stage"], new_stage, request_id or None),
-    )
+    ).fetchone()
+
+    # First time In Progress -> Ready: record the pickup SMS in the SAME transaction (so a rolled-back move leaves no SMS record) ...
+    notification_id = queue_pickup_sms(order_id, log["log_id"]) if (order["stage"], new_stage) == ("in_progress", "ready") else None
     commit()
+    # ... and send it only AFTER the commit. Whatever happens while sending, the order has already moved.
+    if notification_id:
+        send_notification(notification_id)
     return "ok", "Order moved."

@@ -1,5 +1,25 @@
 # Files added, modified and removed
 
+## Phase 4 (from the clean Phase 3 project you uploaded; it was byte-for-byte the build I had tested)
+
+**Added**
+- `sms.py` (pickup SMS: message, simulation, Semaphore call, statuses, retry)
+- `database/migrations/003_pickup_sms.sql`, `database/migrations/003_verify.sql`
+- `scripts/retry_sms.py`, `scripts/send_test_sms.py`
+- `tests/test_sms.py`, `tests/test_offline.py`
+- `docs/SMS.md`, `docs/OFFLINE.md`, `docs/MATERIALS.md`, `docs/PHASE4-REPORT.md`
+
+**Modified**
+- `production.py` (`change_stage()` writes the SMS record in the same transaction and sends after the commit)
+- `views/orders.py` (Most urgent sort, Rush-only filter, sort labels, SMS status on Order Details, `retry_sms` route, JSON answer for the offline queue)
+- `templates/orders.html` (Rush only toggle, sort labels), `templates/order_detail.html` (Pickup SMS status and Retry), `templates/tailor_work.html` (offline queue)
+- `templates/_header.html`, `static/app.js` (Ctrl+K / Cmd+K)
+- `config.py`, `.env.example` (SMS settings), `database/schema.sql` (`notification_logs`), `scripts/check_setup.py`
+- `tests/test_orders.py`, `tests/test_search.py` (new tests)
+- `README.md`, `docs/STATUS.md`, `docs/DATABASE-SETUP.md`, `docs/PROJECT-GUIDE.md`, `docs/MANUAL-CHECKLIST.md`
+
+**Removed:** nothing. **Not changed:** `static/tahian.css` (0 missing classes), `requirements.txt` (no new package; the standard library is used for the HTTP call), design, `seed.sql`, `verify.sql`.
+
 ## Phase 3 (from the Phase 2 ZIP you uploaded; that ZIP was byte-for-byte the build I had tested)
 
 **Added**

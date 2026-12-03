@@ -23,11 +23,12 @@
   <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
     <div class="flex flex-col gap-3 p-4 sm:px-5">
       {# Stage tabs are plain links, so the filter lives in the address bar. #}
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-canvas p-1" aria-label="Filter by stage">
         {% for value, label in tabs %}
         {% set count = counts.total if value == 'All' else counts[value] %}
         {% set on = f.stage == value %}
-        <a href="{{ url_for('orders.index', stage=None if value == 'All' else value, due=f.due if f.due != 'any' else None, pay=f.pay if f.pay != 'any' else None, tailor=f.tailor if f.tailor != 'all' else None, sort=f.sort if f.sort != 'default' else None, q=f.q or None) }}"
+        <a href="{{ url_for('orders.index', stage=None if value == 'All' else value, due=f.due if f.due != 'any' else None, pay=f.pay if f.pay != 'any' else None, tailor=f.tailor if f.tailor != 'all' else None, sort=f.sort if f.sort != 'default' else None, rush='1' if f.rush else None, q=f.q or None) }}"
            {% if on %}aria-current="true"{% endif %}
            class="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition sm:px-4 {% if on %}bg-brand font-semibold text-ink{% else %}font-medium text-ink hover:bg-soft{% endif %}">
           {{ label }}
@@ -35,9 +36,17 @@
         </a>
         {% endfor %}
       </div>
+      {# Rush only: a toggle link. Selecting it again shows all orders. It keeps every other filter, the search and the sort. #}
+      <a href="{{ url_for('orders.index', stage=None if f.stage == 'All' else f.stage, due=f.due if f.due != 'any' else None, pay=f.pay if f.pay != 'any' else None, tailor=f.tailor if f.tailor != 'all' else None, sort=f.sort if f.sort != 'default' else None, rush=None if f.rush else '1', q=f.q or None) }}"
+         role="switch" aria-checked="{{ 'true' if f.rush else 'false' }}" aria-label="Rush orders only"
+         class="inline-flex h-9 shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-lg border px-3 text-sm font-medium transition sm:self-auto {% if f.rush %}border-wine bg-rosebg font-semibold text-wine{% else %}border-line bg-surface text-ink hover:bg-soft{% endif %}">
+        <i class="h-4 w-4" data-lucide="zap"></i> Rush only{% if f.rush %} <i class="h-4 w-4" data-lucide="x"></i>{% endif %}
+      </a>
+      </div>
 
       <form method="get" class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:flex xl:items-center">
         {% if f.stage != 'All' %}<input type="hidden" name="stage" value="{{ f.stage }}"/>{% endif %}
+        {% if f.rush %}<input type="hidden" name="rush" value="1"/>{% endif %}
         <div class="relative col-span-2 sm:col-span-4 xl:col-span-1 xl:min-w-0 xl:flex-1">
           <i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-accent" data-lucide="search"></i>
           <input type="search" name="q" value="{{ f.q }}" autocomplete="off" placeholder="Search by order ID or customer name" aria-label="Search orders by order ID or customer name"
@@ -54,7 +63,7 @@
         {{ pick('due', 'Filter by due date', [('any', 'Any due date'), ('today', 'Due today'), ('earlier', 'Earlier dates')], f.due, 'xl:w-44') }}
         {{ pick('pay', 'Filter by payment', [('any', 'Any payment'), ('unpaid', 'Unpaid'), ('paid', 'Paid')], f.pay, 'xl:w-40') }}
         {{ pick('tailor', 'Filter by tailor', tailor_choices, f.tailor, 'xl:w-40') }}
-        {{ pick('sort', 'Sort orders', [('default', 'Sort: Newest first'), ('urgent', 'Due date: most urgent'), ('latest', 'Due date: latest first')], f.sort, 'col-span-2 sm:col-span-4 xl:col-span-1 xl:w-48') }}
+        {{ pick('sort', 'Sort orders', sort_options, f.sort, 'col-span-2 sm:col-span-4 xl:col-span-1 xl:w-48') }}
         <noscript><button type="submit" class="h-10 rounded-lg border border-line px-3 text-sm">Apply</button></noscript>
       </form>
     </div>
@@ -119,7 +128,7 @@
       <span>Showing <span class="font-semibold tabular-nums">{{ orders | length }}</span> of <span class="tabular-nums">{{ total }}</span> orders{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</span>
       {% if pages > 1 %}
       <span class="flex gap-2">
-        {% set keep = {'stage': None if f.stage == 'All' else f.stage, 'due': f.due if f.due != 'any' else None, 'pay': f.pay if f.pay != 'any' else None, 'tailor': f.tailor if f.tailor != 'all' else None, 'sort': f.sort if f.sort != 'default' else None, 'q': f.q or None} %}
+        {% set keep = {'stage': None if f.stage == 'All' else f.stage, 'due': f.due if f.due != 'any' else None, 'pay': f.pay if f.pay != 'any' else None, 'tailor': f.tailor if f.tailor != 'all' else None, 'sort': f.sort if f.sort != 'default' else None, 'rush': '1' if f.rush else None, 'q': f.q or None} %}
         {% if page > 1 %}<a href="{{ url_for('orders.index', page=page - 1, **keep) }}" class="inline-flex h-9 items-center rounded-lg border border-line px-3 font-semibold text-accent hover:bg-soft">Previous</a>{% endif %}
         {% if page < pages %}<a href="{{ url_for('orders.index', page=page + 1, **keep) }}" class="inline-flex h-9 items-center rounded-lg border border-line px-3 font-semibold text-accent hover:bg-soft">Next</a>{% endif %}
       </span>

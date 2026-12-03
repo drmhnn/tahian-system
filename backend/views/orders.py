@@ -9,6 +9,7 @@ from helpers import business_today, due_state, late_text
 from measurements import ALL_COLUMNS, find_current, record_values, same_values, save_new_version
 from payments import add_payment, get_balance
 from production import change_stage, move_options
+import sms
 from rules import (CATEGORY_TITLES, CUSTOM_GARMENT, GARMENTS, PAYMENT_METHODS, check_down_payment, check_garment,
                    check_measurements, check_order, clean_text, fields_for, like_pattern, parse_money, payment_kind)
 from security import roles_required, safe_next_url
@@ -27,6 +28,22 @@ STAGE_SQL = {
 }
 
 
+# "Most urgent": 1) open Rush orders, earliest due date first; 2) other open orders, earliest due date first;
+# 3) Claimed orders, most recently claimed first. The last item of each group is order_id, so the order never shuffles.
+MOST_URGENT_SQL = """
+    CASE WHEN stage = 'claimed' THEN 2 WHEN is_rush THEN 0 ELSE 1 END,
+    CASE WHEN stage <> 'claimed' THEN due_date END ASC NULLS LAST,
+    CASE WHEN stage = 'claimed' THEN claimed_date END DESC,
+    CASE WHEN stage <> 'claimed' THEN order_id END ASC,
+    order_id DESC"""
+SORT_OPTIONS = [("default", "Newest first"), ("urgent", "Most urgent"), ("latest", "Due date: latest first")]
+SORT_SQL = {
+    "default": "order_id DESC",  # highest order number = created last
+    "urgent": MOST_URGENT_SQL,
+    "latest": "due_date DESC NULLS LAST, order_id DESC",
+}
+
+
 def active_tailors():
     return query_all("SELECT tailor_id, full_name FROM tailors WHERE is_active ORDER BY full_name")
 
@@ -42,6 +59,7 @@ def index():
     pay = request.args.get("pay", "any")
     tailor = request.args.get("tailor", "all")
     sort = request.args.get("sort", "default")
+    rush = request.args.get("rush") == "1"
     q = clean_text(request.args.get("q"))
     page = request.args.get("page", "1")
     page = int(page) if page.isdigit() and 0 < int(page) < 100000 else 1
@@ -64,6 +82,8 @@ def index():
         where.append("balance <= 0")
     else:
         pay = "any"
+    if rush:
+        where.append("is_rush")  # the same flag as the Rush badge; it combines with every other filter
     if tailor == "unassigned":
         where.append("tailor_id IS NULL")
     elif tailor.isdigit() and int(tailor) < 2_000_000_000:
@@ -78,7 +98,9 @@ def index():
         else:
             where.append("lower(customer_name) LIKE %s"); params.append(like)
 
-    order_by = {"urgent": "due_date, order_id", "latest": "due_date DESC, order_id DESC"}.get(sort, "order_id DESC")
+    order_by = SORT_SQL.get(sort)
+    if order_by is None:
+        sort, order_by = "default", SORT_SQL["default"]
     base = ("SELECT * FROM (" + ORDER_ROWS_SQL + ") listing WHERE " + " AND ".join(where))
     total = query_one("SELECT count(*) AS n FROM (" + base + ") counted", params)["n"]
     rows = query_all(base + " ORDER BY " + order_by + " LIMIT %s OFFSET %s", params + [PAGE_SIZE, (page - 1) * PAGE_SIZE])
@@ -88,9 +110,9 @@ def index():
         """SELECT count(*) AS total, count(*) FILTER (WHERE stage <> 'claimed') AS active,
                   count(*) FILTER (WHERE stage = 'in_progress') AS in_progress,
                   count(*) FILTER (WHERE stage = 'ready') AS ready, count(*) FILTER (WHERE stage = 'claimed') AS claimed
-           FROM orders""")
-    filters = {"stage": stage, "due": due, "pay": pay, "tailor": tailor, "sort": sort, "q": q}
-    return render_template("orders.html", orders=rows, counts=counts, filters=filters, tabs=STAGE_TABS,
+           FROM orders WHERE is_rush OR NOT %s""", (rush,))  # with "Rush only" on, the tab counts count Rush orders only
+    filters = {"stage": stage, "due": due, "pay": pay, "tailor": tailor, "sort": sort, "rush": rush, "q": q}
+    return render_template("orders.html", orders=rows, counts=counts, filters=filters, tabs=STAGE_TABS, sort_options=SORT_OPTIONS,
                            tailor_choices=[("all", "All Tailors")] + [(str(t["tailor_id"]), t["full_name"] + ("" if t["is_active"] else " (inactive)"))
                                                                      for t in query_all("SELECT tailor_id, full_name, is_active FROM tailors ORDER BY is_active DESC, full_name")] + [("unassigned", "Unassigned")],
                            total=total, page=page, pages=max(1, -(-total // PAGE_SIZE)), page_size=PAGE_SIZE)
@@ -217,8 +239,13 @@ def detail(order_id):
     history = query_all(
         """SELECT l.*, u.full_name AS user_name FROM order_stage_logs l JOIN users u ON u.user_id = l.user_id
            WHERE l.order_id = %s ORDER BY l.log_id DESC""", (order_id,))
+    latest_sms = sms.latest_notification(order_id)
+    if latest_sms:
+        latest_sms["shown"] = sms.effective_status(latest_sms)       # a long-pending row is shown as unknown
+        latest_sms["label"] = sms.STATUS_LABELS[latest_sms["shown"]]
+        latest_sms["can_retry"] = sms.can_retry(latest_sms)
     return render_template(
-        "order_detail.html", order=order, money=money, measurement=measurement, payments=payments, history=history,
+        "order_detail.html", sms=latest_sms, order=order, money=money, measurement=measurement, payments=payments, history=history,
         options=move_options(g.user, order), is_owner=g.user["role"] == "owner", tailors=active_tailors(),
         methods=PAYMENT_METHODS, ask_claim=request.args.get("claim") == "confirm", request_id=str(uuid.uuid4()),
         format_mobile=format_mobile)
@@ -256,6 +283,11 @@ def move(order_id):
         order_id, form.get("new_stage", ""), g.user, form.get("expected_stage", ""),
         confirm_unpaid=form.get("confirm_unpaid") == "yes", request_id=form.get("request_id") or None)
     back = safe_next_url(form.get("next")) or url_for("orders.detail", order_id=order_id)
+    if request.accept_mimetypes.best == "application/json":
+        # The Tailor workspace's offline queue (tailorQueue() in tailor_work.html) asks for JSON, so it can tell "saved" from "refused".
+        if result in ("ok", "duplicate"):
+            flash(message)   # shown on the next page load, like the normal form
+        return jsonify({"result": result, "message": message})
     if result == "confirm":
         # The balance warning is shown on Order Details; the person decides there.
         return redirect(url_for("orders.detail", order_id=order_id, claim="confirm"))
@@ -264,6 +296,16 @@ def move(order_id):
     else:
         flash_error(message)
     return redirect(back)
+
+
+@bp.route("/orders/<int:order_id>/sms/retry", methods=["POST"])
+@roles_required("owner", "staff")
+def retry_sms(order_id):
+    """Owner and Staff. Try the pickup SMS again after a failed or unknown result. Tailors are refused (403)."""
+    load_order(order_id)
+    ok, message = sms.retry_notification(order_id)
+    flash(message) if ok else flash_error(message)
+    return redirect(url_for("orders.detail", order_id=order_id))
 
 
 @bp.route("/orders/<int:order_id>/assign", methods=["POST"])

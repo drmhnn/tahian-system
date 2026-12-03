@@ -5,9 +5,9 @@
   </button>
 
   {# Global search: types, waits a moment, asks /search.json and lists the results in groups. The code is globalSearch() in app.js. #}
-  <tahian-search x-data="globalSearch()" @click.outside="close()" @keydown.escape.window="close()">
+  <tahian-search x-data="globalSearch()" @click.outside="close()" @keydown.escape.window="close()" @keydown.window="shortcut($event)">
     <i class="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="search"></i>
-    <input type="search" x-model="text" @input="typed()" @focus="find()" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter="go($event)"
+    <input type="search" x-ref="box" x-model="text" @input="typed()" @focus="find()" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter="go($event)"
            autocomplete="off" role="combobox" :aria-expanded="isOpen" aria-autocomplete="list" aria-controls="global-search-results"
            placeholder="{{ 'Search your orders' if g.user.role == 'tailor' else 'Search TahiAN' }}"
            aria-label="{{ 'Search your assigned orders' if g.user.role == 'tailor' else 'Search customers, orders, or materials' }}"

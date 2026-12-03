@@ -45,6 +45,14 @@ def main():
                      "database/migrations/002_three_stage_workflow.sql in pgAdmin first (see docs/DATABASE-SETUP.md).")
         print("Production workflow: three stages (In Progress, Ready for Pickup, Claimed) - OK")
 
+        # Pickup SMS (Phase 4) needs migration 003 on a database created before Phase 4.
+        has_sms_columns = connection.execute(
+            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'notification_logs'"
+            " AND column_name IN ('message_text', 'retryable')").fetchone()[0]
+        if has_sms_columns != 2:
+            sys.exit("Pickup SMS needs database/migrations/003_pickup_sms.sql. Run it in pgAdmin first (see docs/DATABASE-SETUP.md).")
+        print("Pickup SMS columns - OK")
+
         owners = connection.execute("SELECT count(*) FROM users WHERE role = 'owner' AND is_active").fetchone()[0]
         print("Active owner accounts:", owners)
         demo = connection.execute(

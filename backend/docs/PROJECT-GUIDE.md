@@ -23,6 +23,7 @@
 | `views/dashboard.py` | Dashboard figures from SQL. |
 | `views/customers.py` | Customer list, profile, edit, measurement history, search. |
 | `views/orders.py` | Orders list, create order, details, payments, assign tailor, Rush, job slip, and the stage endpoint. |
+| `sms.py` | Pickup SMS. `queue_pickup_sms()` (inside the stage-change transaction), `send_notification()` (after the commit), `send_with_semaphore()`, `retry_notification()`, `retry_safe_failures()`. Explained in `docs/SMS.md`. |
 | `views/kanban.py` | The three-column board and its sort rules. |
 | `views/tailor_work.py` | The tailor's own orders and the Mark Ready button. |
 | `views/tailors.py` | Manage Tailors (Owner only). |
@@ -61,7 +62,16 @@
 - **What `change_stage()` does, in order:** lock the order row (`SELECT ... FOR UPDATE`) → ignore a repeat of the same `request_id` →
   refuse if the order is no longer in the stage the page showed (`expected_stage`, protects against two people clicking) → allow only one step
   forward or back → check the person's permission (`user_may_move`) → if claiming with a balance, ask for confirmation → set or clear `claimed_date` →
-  write the history row → commit.
+  write the history row → (only for the first In Progress → Ready of an order) write the pending SMS record, same transaction → commit →
+  send the SMS (`sms.send_notification`). The send happens after the commit and can never undo the move.
+- **Pickup SMS (`sms.py`).** `queue_pickup_sms` writes one `pending` row to `notification_logs` inside the stage-change transaction (nothing if the order was
+  already notified); `send_notification` sends it after the commit: simulation by default, or one POST to Semaphore with the standard library (`urllib`).
+  `send_with_semaphore` sorts the outcome into accepted / failed (safe to retry or not) / unknown. `retry_notification` is the Retry button,
+  `retry_safe_failures` is `scripts/retry_sms.py`. See `docs/SMS.md`.
+- **Orders list sorting.** `SORT_SQL` in `views/orders.py` holds the three sorts; `MOST_URGENT_SQL` is one ORDER BY with CASE groups (open Rush → other open → Claimed).
+  "Rush only" is one more `WHERE is_rush` condition, like the other filters.
+- **Ctrl+K.** `shortcut()` in `globalSearch()` (`static/app.js`), attached once in `templates/_header.html` with `@keydown.window`.
+- **Offline queue.** `tailorQueue()` at the bottom of `templates/tailor_work.html`; it sends to the same `/orders/<id>/stage` and asks for JSON (see `docs/OFFLINE.md`).
 - **Permissions by role (`user_may_move`).** Tailor: own order, In Progress → Ready only. Staff: any one step except undoing a claim. Owner: any one step.
 - **Measurement versions.** `save_new_version` locks the customer, marks the old record not current, inserts a new one. An order stores `measurement_id`,
   so old orders keep the exact numbers they were made with.

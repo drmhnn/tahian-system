@@ -126,6 +126,13 @@ function globalSearch() {
     text: '', groups: [], note: '', isOpen: false, active: -1,
     get flat() { return this.groups.flatMap((group) => group.items); },      // all results in one list, for the arrow keys
     typed() { clearTimeout(timer); timer = setTimeout(() => this.find(), 200); },
+    // Ctrl+K (Windows/Linux) or Cmd+K (Mac) jumps to the search box. preventDefault stops the browser's own Ctrl+K action.
+    shortcut(event) {
+      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      this.$refs.box.focus();
+      this.$refs.box.select();
+    },
     close() { clearTimeout(timer); latest++; this.isOpen = false; this.active = -1; },     // also forgets a search that is still waiting
     async find() {
       clearTimeout(timer);

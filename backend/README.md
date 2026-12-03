@@ -1,4 +1,4 @@
-# TahiAN — Flask + PostgreSQL (Phase 3: reports and search)
+# TahiAN — Flask + PostgreSQL (Phase 4: pickup SMS)
 
 Tailoring management system for Morsons HOME Industries (CCC181 / ISY108).
 
@@ -9,11 +9,15 @@ What works now (tested, see `docs/STATUS.md` for the honest detail): login and r
 Customers and measurement history, Orders (quantity, Rush, due date, leave unassigned), Payments and balances, Order Details,
 printable job slip, three-column Kanban, Tailor workspace (own orders, "Mark Ready for Pickup"), Manage Tailors (Owner),
 Inventory (add, restock, adjust, stock history), **Reports with CSV export (Owner only)** and **global search** in the header.
-**Not built yet:** SMS, QR, offline sync, material allocation.
+Phase 4 added the **automatic pickup SMS** (simulation by default, see `docs/SMS.md`), a **Most urgent** sort and a **Rush only** filter on Orders,
+the **Ctrl+K / Cmd+K** search shortcut, and a minimal **offline queue** for the Tailor's "Mark Ready for Pickup" (`docs/OFFLINE.md`).
+**Not built yet:** QR, material allocation/deduction (waiting for client rules, `docs/MATERIALS.md`), a full offline-first app.
 
-## Upgrading from Phase 2 (your database is already migrated)
+## Upgrading from Phase 3 (run ONE small migration)
 
-**No database change is needed for Phase 3.** Do not run any SQL. Replace the project files, keep your `.env`, and run `python app.py`.
+Phase 4 needs `database/migrations/003_pickup_sms.sql` (adds two columns to `notification_logs`; deletes and rewrites nothing). Follow `docs/DATABASE-SETUP.md`
+(section "Phase 4"), then `003_verify.sql` (10 PASS). Do not drop or reseed `tahian_db`. Then replace the project files, keep your `.env`, add the new SMS lines
+from `.env.example` (optional: simulation is the default) and run `python app.py`.
 (The older Phase 2 migration `002_three_stage_workflow.sql` is only for databases that still have the old stages.)
 
 ## IMPORTANT for an existing database: run the migration first
@@ -35,7 +39,9 @@ run `database/migrations/002_three_stage_workflow.sql`, then `database/migration
 4. **Settings.** `copy .env.example .env`, then edit `.env`:
    - `SECRET_KEY`: run `python -c "import secrets; print(secrets.token_hex(32))"` and paste the result.
    - `DATABASE_URL`: use your PostgreSQL password. Special characters must be URL-encoded (`@` → `%40`, `#` → `%23`, `/` → `%2F`).
-   - To see the seeded demo figures (orders due 2026-10-28) set `DEMO_DATE=2026-10-28`. Leave it empty for real use.
+   - To see the seeded demo figures (orders due 2026-10-28) set `DEMO_DATE=2026-10-28`. **For the final/real version leave `DEMO_DATE=` empty**
+     (the real Asia/Manila date is then used everywhere and the orange demo banner disappears). Nothing in the database is changed by this.
+   - SMS: leave `SMS_MODE=simulation` until you have followed `docs/SMS.md` (no real text is sent in simulation mode).
 5. **Check the connection** (read-only): `python scripts/check_setup.py`
 6. **Run**: `python app.py` (or `flask --app app run --debug`), then open http://127.0.0.1:5000
 7. **Demo sign-ins** (password `TahiAN-demo-2026!`): `demo_owner`, `demo_staff`, `demo_tailor`, `demo_tailor2`. Local practice only.
@@ -66,4 +72,8 @@ If you add new classes, rebuild: `npx --yes tailwindcss@3.4.17 --config tailwind
 
 `docs/DATABASE-SETUP.md` (pgAdmin steps) · `docs/STATUS.md` (what is done, tested, missing, decisions to approve) ·
 `docs/CHANGES.md` (files added/modified/removed) · `docs/PROJECT-GUIDE.md` (file guide and key functions for the code defense) ·
-`docs/MANUAL-CHECKLIST.md` (what to click through on your PC and phone) · `docs/PHASE3-REPORT.md` (Phase 3 report).
+`docs/MANUAL-CHECKLIST.md` (what to click through on your PC and phone) · `docs/PHASE3-REPORT.md`, `docs/PHASE4-REPORT.md` (reports) ·
+`docs/SMS.md` (pickup SMS) · `docs/OFFLINE.md` (offline queue) · `docs/MATERIALS.md` (material deduction, pending client rules).
+
+Optional scheduled job (only needed once SMS is live): `python scripts/retry_sms.py` every 10 minutes (see `docs/SMS.md` §6).
+One real test text: `python scripts/send_test_sms.py 09XXXXXXXXX` (see `docs/SMS.md` §8).

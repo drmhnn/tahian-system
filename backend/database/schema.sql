@@ -180,9 +180,11 @@ CREATE TABLE public.notification_logs (
     stage_log_id integer NOT NULL REFERENCES public.order_stage_logs(log_id),
     attempt_number integer NOT NULL DEFAULT 1 CHECK (attempt_number > 0),
     status varchar(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'delivered', 'failed', 'unknown', 'simulated')),
-    recipient varchar(11) NOT NULL CHECK (recipient ~ '^09[0-9]{9}$'),
+    recipient varchar(11) CHECK (recipient ~ '^09[0-9]{9}$'),  -- empty when the customer has no usable number (the attempt is recorded as failed)
+    message_text text,                                         -- the exact text sent or simulated
     provider_message_id text,
     error_message text,
+    retryable boolean NOT NULL DEFAULT false,                  -- true only for failures that are safe to try again
     attempted_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (stage_log_id, attempt_number)

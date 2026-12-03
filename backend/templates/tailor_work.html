@@ -2,7 +2,7 @@
 {% block title %}My Work{% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-xl space-y-4">
+<div class="mx-auto max-w-xl space-y-4" x-data="tailorQueue({{ g.user.user_id }})" x-init="start()">
   <div>
     <p class="text-sm text-muted">Hello, {{ g.user.full_name }}</p>
     <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">My Work</h1>
@@ -46,7 +46,9 @@
         <p class="mt-1 break-words text-sm" style="white-space: pre-line">{{ o.design_notes or 'None' }}</p>
       </div>
       {% if o.can_finish %}
-      <form method="post" action="{{ url_for('orders.move', order_id=o.order_id) }}" class="mt-4">
+      {# Works with or without JavaScript. With it, a tap while offline is queued on this phone instead of being lost. #}
+      <form method="post" action="{{ url_for('orders.move', order_id=o.order_id) }}" class="mt-4" x-show="!isQueued({{ o.order_id }})"
+            @submit.prevent="finish({{ o.order_id }}, '{{ o.request_id }}', '{{ o.stage }}')">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
         <input type="hidden" name="new_stage" value="ready"/>
         <input type="hidden" name="expected_stage" value="{{ o.stage }}"/>
@@ -54,6 +56,12 @@
         <input type="hidden" name="next" value="{{ url_for('tailor_work.index') }}"/>
         <button type="submit" class="button-primary inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg px-4 text-base font-semibold"><i class="h-5 w-5" data-lucide="package-check"></i> Mark Ready for Pickup</button>
       </form>
+      <div class="mt-4 rounded-lg bg-sand px-3 py-2.5 text-sm text-ochre" x-show="isQueued({{ o.order_id }})" x-cloak role="status">
+        <p class="font-semibold">Waiting to sync. Not saved yet.</p>
+        <p class="mt-0.5 text-[13px]">No connection. It will be sent automatically when you are back online. Keep this page open.</p>
+        <button type="button" @click="sync()" class="mt-2 inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm font-medium text-accent">Try now</button>
+      </div>
+      <p class="mt-2 text-[13px] font-medium text-wine" x-show="notes[{{ o.order_id }}]" x-cloak x-text="notes[{{ o.order_id }}]" role="alert"></p>
       {% elif o.stage == 'ready' %}
       <p class="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-moss"><i class="h-4 w-4" data-lucide="package-check"></i> On the pickup shelf</p>
       {% endif %}
@@ -67,4 +75,64 @@
   </ul>
   {% endif %}
 </div>
+
+<script>
+  // Offline help for "Mark Ready for Pickup". If the connection drops, the tap is kept in this phone's browser storage and is sent
+  // again when the connection returns. Only three things are stored: order number, request id and expected stage
+  // (no names, phone numbers or measurements). The server decides everything again, and the request id stops a repeat from counting twice.
+  // The page itself must already be open when the connection drops: there is no offline page loading (see docs/OFFLINE.md).
+  function tailorQueue(userId) {
+    const key = 'tahian-offline-' + userId;
+    const load = () => { try { return JSON.parse(localStorage.getItem(key)) || []; } catch (error) { return []; } };
+    const save = (items) => { try { localStorage.setItem(key, JSON.stringify(items)); } catch (error) { /* storage blocked: nothing can be queued */ } };
+    return {
+      queue: [], notes: {}, syncing: false,
+      start() { this.queue = load(); window.addEventListener('online', () => this.sync()); this.sync(); },
+      isQueued(orderId) { return this.queue.some((item) => item.order_id === orderId); },
+      add(orderId, requestId, stage) {
+        if (!this.isQueued(orderId)) { this.queue.push({ order_id: orderId, request_id: requestId, expected_stage: stage }); save(this.queue); }
+      },
+      // Ask the server (the same address the normal form uses). Returns { result, message }, or { result: 'offline' } / { result: 'login' }.
+      async send(item) {
+        const body = new FormData();
+        body.append('new_stage', 'ready'); body.append('expected_stage', item.expected_stage); body.append('request_id', item.request_id);
+        try {
+          const response = await fetch('/orders/' + item.order_id + '/stage', { method: 'POST', body: body,
+            headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content, Accept: 'application/json' } });
+          if (!(response.headers.get('content-type') || '').includes('application/json')) return { result: 'login', message: 'Please sign in again. Your update is still waiting.' };
+          return await response.json();
+        } catch (error) { return { result: 'offline' }; }
+      },
+      async finish(orderId, requestId, stage) {
+        this.notes[orderId] = '';
+        const item = { order_id: orderId, request_id: requestId, expected_stage: stage };
+        const answer = navigator.onLine === false ? { result: 'offline' } : await this.send(item);
+        if (answer.result === 'offline') { this.add(orderId, requestId, stage); return; }   // not saved: kept here until we are online
+        this.handle(item, answer);
+        if (answer.result === 'ok' || answer.result === 'duplicate') window.location.reload();
+      },
+      // Send everything that is waiting, one by one, oldest first. Stops at the first missing connection.
+      async sync() {
+        if (this.syncing || this.queue.length === 0) return;
+        this.syncing = true;
+        let saved = false;
+        for (const item of [...this.queue]) {
+          const answer = await this.send(item);
+          if (answer.result === 'offline') break;
+          if (answer.result === 'login') { this.notes[item.order_id] = answer.message; break; }
+          this.handle(item, answer);
+          saved = saved || answer.result === 'ok' || answer.result === 'duplicate';
+        }
+        this.syncing = false;
+        if (saved) window.location.reload();
+      },
+      // The server answered: it is no longer "waiting". Saved, or refused with a reason the tailor can read.
+      handle(item, answer) {
+        this.queue = this.queue.filter((entry) => entry.request_id !== item.request_id);
+        save(this.queue);
+        if (answer.result !== 'ok' && answer.result !== 'duplicate') this.notes[item.order_id] = (answer.message || 'This could not be saved.') + ' Reload the page to see the latest.';
+      },
+    };
+  }
+</script>
 {% endblock %}

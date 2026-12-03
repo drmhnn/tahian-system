@@ -39,3 +39,13 @@ Run the app with `DEMO_DATE=2026-10-28` for these steps. Tick each box.
 
 **Phone** (same Wi-Fi: `flask --app app run --host 0.0.0.0`, then http://YOUR-PC-IP:5000; only on a trusted network)
 - [ ] Tailor workspace is readable and the button is easy to tap. Menu opens. No sideways scrolling on Orders, Kanban, Inventory.
+
+**Phase 4 additions**
+- [ ] Migration 003 and `003_verify.sql` ran (10 PASS); `python scripts/check_setup.py` says "Pickup SMS columns - OK".
+- [ ] Orders: the sort list shows **Newest first / Most urgent / Due date: latest first**. "Most urgent" shows open Rush orders first (earliest due date), then other open orders by due date, then Claimed orders (latest claim first).
+- [ ] Orders: **Rush only** (next to the stage tabs) shows only Rush orders; it keeps your search, filters, sort and page links; pressing it again shows all orders; the tab counts follow it.
+- [ ] **Ctrl+K** (Windows) / **Cmd+K** (Mac) jumps into the header search on every page (also as a Tailor); Escape closes the results; the browser does not open its own search or address-bar action.
+- [ ] With `SMS_MODE=simulation`: mark an unpaid order Ready (as Tailor, then on the Kanban and from Order Details for two other orders). Order Details shows **SMS simulated (nothing was sent)** once per order. Moving it back to In Progress and Ready again adds no second record. ORD 1041 (already Ready) shows "Not sent (Ready before automatic SMS began)".
+- [ ] A Tailor gets 403 on Order Details; the My Work page shows no phone number or SMS text.
+- [ ] Offline (phone or Chrome DevTools → Network → Offline): on My Work tap **Mark Ready for Pickup**: the card says "Waiting to sync. Not saved yet." Go online: it saves by itself and the card moves to the pickup shelf. The Order Details page shows the stage once only.
+- [ ] Live SMS (only if you have a Semaphore account): follow `docs/SMS.md` §8 with **your own** number and `SMS_ALLOWED_RECIPIENTS` set.
