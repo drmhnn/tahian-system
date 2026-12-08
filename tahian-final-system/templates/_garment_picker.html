@@ -1,0 +1,14 @@
+{# Garment type, plus the name and measurement template of an "Other / Custom" garment. Needs a measurementForm() scope. #}
+{% from "_macros.html" import field, select %}
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  {% call select('garment_type', 'garment_type', 'Garment type', [], true, 'x-model="garment" @change="garmentChanged()"') %}
+    {% for name in garment_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+  {% endcall %}
+  <div x-show="garment === 'Other / Custom'" x-cloak>
+    {{ field('custom_garment', 'custom_garment', 'Garment name', true, attrs='maxlength="100" placeholder="e.g. Choir Robe" x-model="customName" @change="garmentChanged()"') }}
+  </div>
+  <div x-show="garment === 'Other / Custom'" x-cloak>
+    {{ select('custom_category', 'custom_category', 'Measurements needed', [('upper', 'Upper body'), ('lower', 'Lower body'), ('both', 'Upper and lower body')], true,
+              'x-model="customCategory" @change="fillFrom(null)"', 'Choose…') }}
+  </div>
+</div>

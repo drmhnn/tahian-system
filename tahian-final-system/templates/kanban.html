@@ -1,0 +1,194 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import page_head, modal, search_box, empty_box, rush_badge, stage_fields %}
+{% block title %}Production Kanban{% endblock %}
+
+{% block content %}
+{% set base_url = url_for('kanban.index', tailor=tailor if tailor != 'all' else None) %}
+<div class="space-y-4 lg:space-y-5" x-data="board()" hx-sync="this:drop">
+  {% call page_head('Production / Board', 'Production Kanban', 'Follow every order from the workshop to pickup. Drag a card to the next stage, or use the button on the card.') %}
+  <a href="{{ url_for('orders.new') }}" class="button-primary inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg px-3.5 text-sm font-semibold sm:self-auto sm:px-5"><i class="h-4 w-4" data-lucide="plus"></i> New Order</a>
+  {% endcall %}
+
+  {# The search box filters the cards already on the page while typing; the tailor filter is a set of links. #}
+  <section class="rounded-xl border border-line bg-surface p-2.5 sm:px-3 sm:py-2.5" aria-label="Find and filter orders">
+    <div class="flex flex-col gap-2 xl:flex-row xl:items-center xl:gap-3">
+      <form hx-boost="false" @submit.prevent class="relative min-w-0 xl:w-[30%] xl:shrink-0">
+        {{ search_box('', 'Search by order ID or customer name', attrs='x-model="search" @input="remember()"') }}
+      </form>
+      <div class="flex max-w-full min-w-0 gap-1 self-start overflow-x-auto rounded-lg bg-canvas p-1 xl:self-auto" role="group" aria-label="Filter by tailor">
+        {% macro chip(value, label) %}
+        <a href="{{ url_for('kanban.index', tailor=None if value == 'all' else value) }}" :href="link('{{ url_for('kanban.index', tailor=None if value == 'all' else value) }}')" {% if tailor == value %}aria-current="true"{% endif %}
+           class="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm transition sm:px-3.5 {% if tailor == value %}bg-brand font-semibold text-ink{% else %}font-medium text-ink hover:bg-soft{% endif %}">{{ label }}</a>
+        {% endmacro %}
+        {{ chip('all', 'All tailors') }}
+        {% for t in tailors %}{{ chip(t.tailor_id | string, t.full_name) }}{% endfor %}
+        {{ chip('unassigned', 'Unassigned') }}
+      </div>
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-[13px] text-muted xl:ml-auto xl:shrink-0" aria-live="polite">
+        <span><span class="font-semibold tabular-nums text-ink" x-text="searching() ? visible() : {{ shown }}">{{ shown }}</span> of <span class="tabular-nums">{{ everything }}</span> orders</span>
+        {% if overdue %}<span class="font-semibold text-wine">{{ overdue }} overdue</span>{% endif %}
+        {% if due_today %}<span class="font-semibold text-accent">{{ due_today }} due today</span>{% endif %}
+        <a href="{{ url_for('kanban.index') }}" x-show="searching() || {{ 'true' if tailor != 'all' else 'false' }}" {% if tailor == 'all' %}x-cloak{% endif %} class="font-semibold text-accent underline-offset-2 hover:underline">Clear</a>
+      </div>
+    </div>
+  </section>
+
+  {# the board: three columns from xl, swipe sideways below that #}
+  <div class="-mx-4 flex snap-x snap-proximity gap-4 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 xl:mx-0 xl:grid xl:grid-cols-3 xl:gap-5 xl:overflow-visible xl:px-0 xl:pb-0">
+    {% for col in columns %}
+    <section class="flex w-[86%] shrink-0 snap-start flex-col overflow-hidden rounded-xl border bg-canvas transition sm:w-80 xl:w-auto" :class="columnClass('{{ col.key }}')"
+             aria-labelledby="kanban-col-{{ col.key }}" @dragover="over($event, '{{ col.key }}')" @dragleave="overStage = null" @drop.prevent="drop('{{ col.key }}')">
+      <header class="flex items-center gap-3 border-b border-line bg-surface p-3.5 sm:p-4">
+        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-md {{ col.tone }}"><i class="h-[17px] w-[17px]" data-lucide="{{ col.icon }}"></i></span>
+        <div class="min-w-0 flex-1">
+          <h2 id="kanban-col-{{ col.key }}" class="text-[17px] font-semibold leading-6 text-ink">{{ col.label }}</h2>
+          <p class="truncate text-[13px] text-muted">{{ col.hint }}</p>
+        </div>
+        <span class="inline-flex h-7 min-w-[1.75rem] items-center justify-center rounded-md bg-soft px-2 text-sm font-semibold tabular-nums text-ink" aria-label="{{ col.total }} orders" x-text="searching() ? visible('{{ col.key }}') : {{ col.total }}">{{ col.total }}</span>
+      </header>
+
+      <div class="flex flex-1 flex-col p-3 sm:p-4">
+        <ul class="grid grid-cols-1 gap-3">
+          {% for o in col.orders %}
+          <li id="card-{{ o.order_id }}" data-card data-stage="{{ col.key }}" data-owing="{{ 'yes' if o.balance > 0 else '' }}" data-text="ord {{ o.order_id }} {{ o.customer_name | lower }}" x-show="matches($el)">
+            <article draggable="true" @dragstart="start($event, {{ o.order_id }}, '{{ o.options.back or '' }}', '{{ o.options.next or '' }}')" @dragend="end()"
+                     class="cursor-grab rounded-xl border border-line bg-surface p-3.5 transition hover:border-neutral active:cursor-grabbing {% if o.stage != 'claimed' and o.due_state == 'overdue' %}border-l-4 border-l-wine{% elif o.stage != 'claimed' and o.due_state == 'today' %}border-l-4 border-l-brand{% endif %}"
+                     :class="dragId === {{ o.order_id }} ? 'opacity-40' : ''">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span class="text-sm font-semibold tabular-nums text-ink">ORD {{ o.order_id }}</span>
+                  {% if o.is_rush and o.stage != 'claimed' %}{{ rush_badge() }}{% endif %}
+                  <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" class="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[13px] font-semibold text-accent underline-offset-2 hover:underline" aria-label="View details for ORD {{ o.order_id }}">View details <i class="h-3 w-3" data-lucide="arrow-up-right"></i></a>
+                </div>
+                {% if o.stage == 'claimed' %}
+                <span class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-muted"><i class="h-3 w-3" data-lucide="calendar-check"></i> {{ o.claimed_date | short_date }}</span>
+                {% elif o.due_state == 'overdue' %}
+                <span class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-rosebg px-2 text-[13px] font-semibold text-wine"><i class="h-3 w-3" data-lucide="alert-circle"></i> {{ o.late }}</span>
+                {% elif o.due_state == 'today' %}
+                <span class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-soft px-2 text-[13px] font-semibold text-ink"><i class="h-3 w-3" data-lucide="calendar-clock"></i> Due today</span>
+                {% else %}
+                <span class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-muted"><i class="h-3 w-3" data-lucide="calendar-days"></i> Due {{ o.due_date | short_date if o.due_date else 'not set' }}</span>
+                {% endif %}
+              </div>
+              <p class="mt-1.5 truncate text-base font-semibold leading-snug">{{ o.customer_name }}</p>
+              <p class="mt-0.5 truncate text-sm text-muted">{{ o.garment_type }} × {{ o.quantity }}</p>
+
+              <div class="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-line pt-2.5">
+                {% if o.tailor_name %}
+                <span class="inline-flex min-w-0 items-center gap-2 text-[13px] font-medium sm:text-sm"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-soft text-xs font-semibold text-accent ring-1 ring-inset ring-line">{{ o.tailor_name[0] | upper }}</span><span class="truncate">{{ o.tailor_name }}</span></span>
+                {% else %}
+                <span class="inline-flex min-w-0 items-center gap-2 text-[13px] text-muted sm:text-sm"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-dashed border-neutral bg-surface text-muted"><i class="h-3.5 w-3.5" data-lucide="user-x"></i></span> Unassigned</span>
+                {% endif %}
+                <span class="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full pl-2.5 pr-3 text-[13px] font-medium {% if o.balance > 0 %}bg-rosebg text-wine{% else %}bg-sage text-moss{% endif %}">
+                  <i class="h-3 w-3 shrink-0" data-lucide="{{ 'circle-dashed' if o.balance > 0 else 'check-circle-2' }}"></i><span class="truncate">{{ (o.balance | peso ~ ' balance') if o.balance > 0 else 'Paid' }}</span>
+                </span>
+              </div>
+
+              {% if o.stage != 'claimed' %}
+              <div class="mt-2" x-data="{ edit: false }">
+                <button type="button" x-show="!edit" @click="edit = true" class="text-[13px] font-semibold text-accent underline-offset-2 hover:underline">{{ 'Change tailor' if o.tailor_id else 'Assign tailor' }}</button>
+                <form x-show="edit" x-cloak method="post" action="{{ url_for('orders.assign', order_id=o.order_id) }}" class="flex items-center gap-2">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                  <input type="hidden" name="next" :value="link('{{ base_url }}')" value="{{ base_url }}"/>
+                  <select name="tailor_id" aria-label="Tailor for ORD {{ o.order_id }}" class="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 text-sm">
+                    <option value="">Leave unassigned</option>
+                    {% for t in tailors %}<option value="{{ t.tailor_id }}" {% if t.tailor_id == o.tailor_id %}selected{% endif %}>{{ t.full_name }}</option>{% endfor %}
+                  </select>
+                  <button type="submit" class="h-9 rounded-lg border border-line px-3 text-sm font-semibold text-accent hover:bg-soft">Save</button>
+                </form>
+              </div>
+              {% endif %}
+
+              {# Buttons and drops all go through move() below, which submits this card's hidden stage form. #}
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+                {% if o.options.next %}
+                <button type="button" @click="move({{ o.order_id }}, '{{ o.options.next }}')" aria-label="{{ col.next_label }}: ORD {{ o.order_id }}"
+                        class="button-primary inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold sm:h-9"><i class="h-4 w-4" data-lucide="{{ col.next_icon }}"></i> {{ col.next_label }}</button>
+                {% endif %}
+                {% if o.options.back %}
+                <button type="button" @click="move({{ o.order_id }}, '{{ o.options.back }}')" aria-label="Move ORD {{ o.order_id }} back to {{ stage_labels[o.options.back] }}"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold text-accent transition hover:bg-soft {% if o.options.next %}h-9 px-2 text-[13px]{% else %}h-10 w-full border border-line bg-surface px-3 text-sm sm:h-9{% endif %}"><i class="h-3.5 w-3.5" data-lucide="undo-2"></i> Back to {{ stage_labels[o.options.back] }}</button>
+                {% endif %}
+              </div>
+              <form id="move-{{ o.order_id }}" method="post" action="{{ url_for('orders.move', order_id=o.order_id) }}" class="hidden">
+                {{ stage_fields(o, o.request_id, base_url) }}
+                <input type="hidden" name="new_stage" value=""/>
+                <input type="hidden" name="confirm_unpaid" value=""/>
+              </form>
+            </article>
+          </li>
+          {% else %}
+          <li>{{ empty_box('inbox', 'No matching orders' if tailor != 'all' else col.empty_title, 'Try a different tailor.' if tailor != 'all' else col.empty_text) }}</li>
+          {% endfor %}
+          {% if col.orders %}
+          <li x-show="searching() && visible('{{ col.key }}') === 0" x-cloak>{{ empty_box('search-x', 'No matching orders', 'Try a different search.') }}</li>
+          {% endif %}
+        </ul>
+        {% if col.total > col.orders | length %}<p class="mt-3 text-center text-[13px] text-muted">Showing the {{ col.orders | length }} most recent of {{ col.total }}. Use Orders to find older ones.</p>{% endif %}
+        <div x-show="canDrop('{{ col.key }}')" x-cloak class="mt-3 grid place-items-center rounded-lg border border-dashed px-3 py-5 text-center text-xs font-semibold transition" :class="overStage === '{{ col.key }}' ? 'border-brand bg-surface text-ink' : 'border-neutral text-muted'">Drop here to move to {{ col.label }}</div>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+
+  {% call modal('claim !== null', 'claim = null', 'claim-title', role='alertdialog') %}
+  <div class="flex items-start gap-3">
+    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-rosebg text-wine"><i class="h-5 w-5" data-lucide="alert-triangle"></i></span>
+    <div class="min-w-0">
+      <h2 id="claim-title" class="text-lg font-semibold text-ink">Unpaid balance</h2>
+      <p class="mt-1 text-sm">This order still has a balance to pay. Claiming it will <strong>not</strong> mark it as paid; the balance stays on record.</p>
+    </div>
+  </div>
+  <div class="mt-4 flex flex-wrap justify-end gap-2">
+    <button type="button" @click="claim = null" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+    <a :href="claim ? '/orders/' + claim + '?pay=1' : '#'" class="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Record payment first</a>
+    <button type="button" @click="send(claim, 'claimed', true)" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold">Claim anyway</button>
+  </div>
+  {% endcall %}
+</div>
+
+<script>
+  // The board decides only which stage form to send; the server decides whether the move is allowed.
+  function board() {
+    const base = {{ base_url | tojson }};
+    return {
+      search: {{ q | tojson }},
+      dragId: null, dragBack: '', dragNext: '', overStage: null, claim: null,
+      // Every card on the page carries its stage and the lower-case text to search in (data-stage, data-text).
+      cards() { return [...document.querySelectorAll('[data-card]')]; },
+      searching() { return this.search.trim() !== ''; },
+      matches(card) { return !this.searching() || card.dataset.text.includes(this.search.trim().toLowerCase()); },
+      visible(stage) { return this.cards().filter((c) => (!stage || c.dataset.stage === stage) && this.matches(c)).length; },
+      // Links and the page address keep the typed text, so a refresh or a tailor change does not lose it.
+      link(url) { return this.searching() ? url + (url.includes('?') ? '&' : '?') + 'q=' + encodeURIComponent(this.search.trim()) : url; },
+      remember() { history.replaceState(history.state, '', this.link(base)); },
+      // Drag and drop: a card may only be dropped on the stage right before or after its own.
+      start(event, id, back, next) {
+        this.dragId = id; this.dragBack = back; this.dragNext = next;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(id));
+      },
+      end() { this.dragId = null; this.overStage = null; },
+      canDrop(stage) { return this.dragId !== null && (stage === this.dragBack || stage === this.dragNext); },
+      over(event, stage) { if (this.canDrop(stage)) { event.preventDefault(); this.overStage = stage; } },
+      drop(stage) { if (this.canDrop(stage)) this.move(this.dragId, stage); this.end(); },
+      columnClass(stage) { return !this.canDrop(stage) ? 'border-line' : (this.overStage === stage ? 'border-accent bg-sand' : 'border-dashed border-brand'); },
+      move(id, to) {
+        if (to === 'claimed' && document.getElementById('card-' + id).dataset.owing) { this.claim = id; this.end(); return; }
+        this.send(id, to, false);
+      },
+      // Submit the card's hidden stage form. It is a boosted form: HTMX posts it, follows the server's redirect and swaps #page,
+      // so the board is redrawn from the database and the server's answer (moved, refused, out of date) shows as the usual message.
+      // hx-sync="this:drop" on the board ignores a second move while one is on its way.
+      send(id, to, confirmed) {
+        const form = document.getElementById('move-' + id);
+        form.elements.new_stage.value = to;
+        form.elements.confirm_unpaid.value = confirmed ? 'yes' : '';
+        form.elements.next.value = this.link(base);      // keeps the typed search
+        form.requestSubmit();
+        this.claim = null;
+      },
+    };
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,194 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import page_title, empty_box, section_title %}
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+{% macro money(amount) %}{{ amount | peso }}{% endmacro %}
+{% macro plural(n, one, many) %}{{ n }} {{ one if n == 1 else many }}{% endmacro %}
+{% set claimed_count = report.claimed | length %}
+{% set same_day = period.start == period.end %}
+{% set range_text = period.end | short_date(true) if same_day else (period.start | short_date(true) ~ ' – ' ~ period.end | short_date(true)) %}
+<div class="space-y-4 lg:space-y-5" x-data="{ custom: {{ 'true' if period.key == 'custom' or error else 'false' }} }">
+
+  <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+    {{ page_title('Reports / Overview', 'Reports', 'Sales collections and claimed orders') }}
+    <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:justify-end">
+      <div class="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg border border-line bg-surface p-1" role="group" aria-label="Report period">
+        {% for key, (label, days) in presets.items() %}
+        <a href="{{ url_for('reports.index', range=key) }}" {% if period.key == key and not error %}aria-current="true"{% endif %}
+           class="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-sm transition focus-visible:ring-2 focus-visible:ring-accent/60 {% if period.key == key and not error %}bg-brand font-semibold text-ink{% else %}font-medium text-ink hover:bg-soft{% endif %}">{{ label }}</a>
+        {% endfor %}
+        <button type="button" @click="custom = !custom" :aria-pressed="custom"
+                class="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-sm transition focus-visible:ring-2 focus-visible:ring-accent/60 {% if period.key == 'custom' %}bg-brand font-semibold text-ink{% else %}font-medium text-ink hover:bg-soft{% endif %}">Custom</button>
+      </div>
+      <a href="{{ export_url }}" hx-boost="false" class="inline-flex h-11 items-center justify-center gap-2 self-start rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-accent transition hover:bg-soft focus-visible:ring-2 focus-visible:ring-accent/60">
+        <i class="h-4 w-4" data-lucide="download"></i> Export CSV
+      </a>
+    </div>
+  </div>
+
+  {# custom date range (a normal GET form: the server checks the dates) #}
+  <form method="get" x-show="custom" {% if period.key != 'custom' and not error %}x-cloak{% endif %} class="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3.5 sm:flex-row sm:flex-wrap sm:items-end sm:p-4" aria-label="Custom date range">
+    <input type="hidden" name="range" value="custom"/>
+    <div class="sm:flex-1">
+      <label for="rep-start" class="mb-1.5 block text-sm font-semibold text-ink">From</label>
+      <input id="rep-start" type="date" name="start" value="{{ period.start if period.key == 'custom' else request.args.get('start', '') }}" max="{{ today }}" required class="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50"/>
+    </div>
+    <div class="sm:flex-1">
+      <label for="rep-end" class="mb-1.5 block text-sm font-semibold text-ink">To</label>
+      <input id="rep-end" type="date" name="end" value="{{ period.end if period.key == 'custom' else request.args.get('end', '') }}" max="{{ today }}" required class="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50"/>
+    </div>
+    <button type="submit" class="button-primary h-10 rounded-lg px-5 text-sm font-semibold">Show Report</button>
+    <p class="text-[13px] text-muted">Up to {{ max_days }} days. Both dates are included.</p>
+  </form>
+  {% if error %}<p class="rounded-lg bg-rosebg px-3.5 py-2.5 text-sm font-medium text-wine" role="alert">{{ error }} Showing Last 7 Days instead.</p>{% endif %}
+
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm" aria-live="polite">
+    <p class="inline-flex flex-wrap items-center gap-2 font-semibold text-ink"><i class="h-4 w-4 text-accent" data-lucide="calendar-days"></i> <span>{{ range_text }}</span></p>
+  </div>
+
+  {% macro summary(title, icon, value, sub, look='border-line bg-surface', title_color='text-ink', icon_look='bg-soft text-ink', value_color='text-ink', sub_color='text-muted') %}
+  <div class="min-w-0 rounded-xl border p-4 sm:p-5 {{ look }}">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-sm font-semibold {{ title_color }}">{{ title }}</p>
+      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg {{ icon_look }}"><i class="h-[18px] w-[18px]" data-lucide="{{ icon }}"></i></span>
+    </div>
+    <p class="mt-2 break-words text-[28px] font-semibold leading-tight tabular-nums {{ value_color }}">{{ value }}</p>
+    <p class="mt-1.5 text-[13px] {{ sub_color }}">{{ sub }}</p>
+  </div>
+  {% endmacro %}
+  <section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Report summary">
+    {{ summary('Claimed Orders', 'package-check', claimed_count, 'Orders handed to customers') }}
+    {{ summary('Cash Received', 'banknote', money(report.money.cash), plural(report.money.cash_count, 'payment', 'payments'),
+               'border-line bg-cash-panel', 'text-moss', 'bg-sage text-moss', 'text-moss') }}
+    {{ summary('GCash Received', 'smartphone', money(report.money.gcash), plural(report.money.gcash_count, 'payment', 'payments'),
+               'border-line bg-gcash-panel', 'text-gcash-ink', 'bg-gcash-icon text-gcash-ink', 'text-gcash-ink') }}
+    {{ summary('Total Collected', 'wallet', money(report.money.total), 'Received from ' ~ plural(report.money.count, 'payment', 'payments'),
+               'border-sidebar bg-sidebar text-white', 'text-white', 'bg-transparent text-brand', 'font-bold', 'text-neutral') }}
+  </section>
+
+  <div class="grid items-start gap-4 lg:grid-cols-5 lg:gap-5">
+    <section class="min-w-0 rounded-xl border border-line bg-surface lg:col-span-3" aria-labelledby="production-title">
+      {{ section_title('production-title', 'Claimed Today' if same_day else 'Claimed Orders per Day', range_text) }}
+      <div class="p-4 sm:p-5">
+        {% if claimed_count == 0 %}
+        {{ empty_box('inbox', 'No claimed orders recorded in this period', 'Orders appear here after they are marked Claimed.') }}
+        {% elif same_day %}
+        <p class="text-3xl font-semibold tabular-nums text-ink">{{ plural(claimed_count, 'order claimed', 'orders claimed') }}</p>
+        <ul class="mt-3 divide-y divide-line rounded-lg border border-line">
+          {% for o in report.claimed %}
+          <li class="flex flex-wrap items-baseline justify-between gap-x-3 px-3.5 py-2.5">
+            <span><a href="{{ url_for('orders.detail', order_id=o.order_id) }}" class="font-semibold text-accent hover:underline">ORD {{ o.order_id }}</a> <span>· {{ o.customer }}</span></span>
+            <span class="text-[13px]">{{ o.garment_type }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="relative overflow-x-auto">
+          <div class="{{ 'min-w-[280px]' if report.chart.daily else 'min-w-[580px]' }}">
+            <div class="mt-6 flex gap-2" role="img" aria-label="Claimed orders per day, {{ range_text }}">
+              <div class="relative h-56 w-8 shrink-0" aria-hidden="true">
+                {% for t in report.chart.ticks %}<span class="absolute right-0 translate-y-1/2 text-[13px] tabular-nums text-muted" style="bottom: {{ t / report.chart.top * 100 }}%">{{ t }}</span>{% endfor %}
+              </div>
+              <div class="relative h-56 min-w-0 flex-1">
+                {% for t in report.chart.ticks %}<div class="absolute inset-x-0 border-t {{ 'border-neutral' if t == 0 else 'border-dashed border-line' }}" style="bottom: {{ t / report.chart.top * 100 }}%"></div>{% endfor %}
+                <div class="absolute inset-0 flex items-end gap-0.5 px-0.5 sm:gap-1.5">
+                  {% for d in report.days %}
+                  <div class="flex h-full min-w-0 flex-1 items-end justify-center">
+                    <div class="relative w-full max-w-[44px] rounded-t-md {{ 'bg-brand' if d.count else 'bg-neutral' }}" style="height: {{ d.height }}">
+                      {% if d.count %}<span class="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 text-[13px] font-semibold tabular-nums text-ink">{{ d.count }}</span>{% endif %}
+                    </div>
+                  </div>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            <div class="mt-2 flex gap-2" aria-hidden="true">
+              <div class="w-8 shrink-0"></div>
+              <div class="flex min-w-0 flex-1 gap-0.5 px-0.5 sm:gap-1.5">
+                {% for d in report.days %}
+                <div class="relative h-10 min-w-0 flex-1">
+                  {% if d.show_label %}
+                  <div class="absolute top-0 whitespace-nowrap text-[13px] leading-tight {{ 'right-0 text-right' if loop.last and not report.chart.daily else 'left-1/2 -translate-x-1/2 text-center' }}">
+                    <span class="block font-semibold">{{ d.date.strftime('%a') if report.chart.daily else d.date | short_date }}</span>
+                    {% if report.chart.daily %}<span class="block text-muted">{{ d.date | short_date }}</span>{% endif %}
+                  </div>
+                  {% endif %}
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+          <p class="mt-2 text-[13px]">Total: {{ plural(claimed_count, 'claimed order', 'claimed orders') }}.</p>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="min-w-0 rounded-xl border border-line bg-surface lg:col-span-2" aria-labelledby="garment-title">
+      {{ section_title('garment-title', 'Claimed Orders by Garment', 'Ranked by claimed orders, not individual garment quantities.') }}
+      <div class="p-4 sm:p-5">
+        {% if not report.by_garment %}
+        {{ empty_box('shirt', 'No claimed orders to rank', 'Garments appear here once orders are claimed in this period.') }}
+        {% else %}
+        <ol class="space-y-4">
+          {% for g in report.by_garment %}
+          <li>
+            <div class="flex items-baseline justify-between gap-3">
+              <span class="min-w-0 font-medium"><span class="tabular-nums text-muted">{{ loop.index }}.</span> {{ g.garment }}</span>
+              <span class="shrink-0 tabular-nums"><span class="font-semibold text-ink">{{ plural(g.n, 'order', 'orders') }}</span> <span class="text-[13px]">· {{ g.percent }}%</span></span>
+            </div>
+            <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-soft" aria-hidden="true"><div class="h-full rounded-full bg-brand" style="width: {{ g.percent }}%"></div></div>
+          </li>
+          {% endfor %}
+        </ol>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <section class="rounded-xl border border-line bg-surface" aria-labelledby="outstanding-title">
+    {{ section_title('outstanding-title', 'Outstanding Balance', 'What is still owed right now across all orders. This is not money collected in the period above.') }}
+    <dl class="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+      <div><dt class="text-sm font-semibold">Balance to collect</dt><dd class="mt-1 text-2xl font-semibold tabular-nums {{ 'text-wine' if report.owing.total > 0 else 'text-moss' }}">{{ money(report.owing.total) }}</dd></div>
+      <div><dt class="text-sm font-semibold">Orders with a balance</dt><dd class="mt-1 text-2xl font-semibold tabular-nums text-ink">{{ report.owing.orders }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface" aria-labelledby="payments-title">
+    {{ section_title('payments-title', 'Payments Received', range_text) }}
+    {% if not report.payments %}
+    <div class="p-4 sm:p-5">{{ empty_box('inbox', 'No payments recorded in this period', 'Down payments and later payments appear here with their date and method.') }}</div>
+    {% else %}
+    <div class="relative overflow-x-auto">
+      <table class="w-full border-collapse text-[15px]">
+        <caption class="sr-only">Payments received in the selected period</caption>
+        <thead>
+          <tr class="h-11 text-left text-[13px]">
+            <th scope="col" class="whitespace-nowrap px-4 sm:pl-5">Date</th>
+            <th scope="col" class="whitespace-nowrap px-3">Order</th>
+            <th scope="col" class="hidden whitespace-nowrap px-3 md:table-cell">Payment</th>
+            <th scope="col" class="whitespace-nowrap px-3">Method</th>
+            <th scope="col" class="whitespace-nowrap px-3 pr-4 text-right sm:pr-5">Amount</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          {% for p in shown_payments %}
+          <tr class="transition hover:bg-soft/70">
+            <td class="whitespace-nowrap py-3 pl-4 pr-3 sm:pl-5">{{ p.payment_date | short_date(true) }}</td>
+            <td class="whitespace-nowrap px-3 py-3"><a href="{{ url_for('orders.detail', order_id=p.order_id) }}" class="font-semibold text-accent hover:underline">ORD {{ p.order_id }}</a><div class="text-[13px] text-muted">{{ p.customer }}</div></td>
+            <td class="hidden whitespace-nowrap px-3 md:table-cell">{{ payment_kinds[p.payment_kind] }}</td>
+            <td class="whitespace-nowrap px-3">{{ p.payment_method }}</td>
+            <td class="whitespace-nowrap py-3 pl-3 pr-4 text-right font-semibold tabular-nums sm:pr-5">{{ money(p.amount) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <footer class="border-t border-line px-4 py-3 text-[13px] sm:px-5 sm:text-sm">
+      {% if report.payments | length <= screen_rows %}Showing all {{ plural(report.payments | length, 'payment', 'payments') }}.{% else %}Showing the newest {{ screen_rows }} of {{ report.payments | length }} payments. Export CSV includes all of them.{% endif %}
+    </footer>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

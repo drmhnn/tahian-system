@@ -1,0 +1,241 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import back_link, card_title, modal, stage_badge, stage_fields %}
+{% block title %}Order {{ order.order_id }}{% endblock %}
+
+{% block content %}
+{% set steps = ['in_progress', 'ready', 'claimed'] %}
+{% set here = steps.index(order.stage) %}
+{% set unpaid = order.balance > 0 %}
+{% set detail_url = url_for('orders.detail', order_id=order.order_id) %}
+{% set open_order = order.stage != 'claimed' %}
+{% macro row(label, value, extra='') %}<div class="flex justify-between gap-3 py-1.5"><dt>{{ label }}</dt><dd class="text-right font-semibold {{ extra }}">{{ value }}</dd></div>{% endmacro %}
+<div class="space-y-4 lg:space-y-5" x-data="{ claimOpen: {{ 'true' if ask_claim and unpaid and options.next == 'claimed' else 'false' }}, payOpen: {{ 'true' if request.args.get('pay') == '1' and unpaid else 'false' }} }">
+  {{ back_link('orders.index', 'Back to Orders') }}
+
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">ORD {{ order.order_id }}</h1>
+        {{ stage_badge(order) }}
+      </div>
+      <p class="mt-1 text-sm">{{ order.garment_type }} × {{ order.quantity }} for <a href="{{ url_for('customers.profile', customer_id=order.customer_id) }}" class="font-semibold text-ink hover:underline">{{ order.customer_name }}</a></p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if g.user.role == 'owner' and open_order %}
+      <form method="post" action="{{ url_for('orders.rush', order_id=order.order_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <input type="hidden" name="is_rush" value="{{ 'no' if order.is_rush else 'yes' }}"/>
+        <button type="submit" class="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-accent transition hover:bg-soft"><i class="h-4 w-4" data-lucide="zap"></i> {{ 'Remove Rush' if order.is_rush else 'Mark as Rush' }}</button>
+      </form>
+      {% endif %}
+      <a href="{{ url_for('orders.slip', order_id=order.order_id) }}" target="_blank" rel="noopener" class="button-primary inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold"><i class="h-4 w-4" data-lucide="printer"></i> Print Job Slip</a>
+    </div>
+  </div>
+
+  <section class="rounded-xl border border-line bg-surface p-3.5 sm:p-4" aria-labelledby="progress-title">
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class="min-w-0">
+        <h2 id="progress-title" class="text-base font-semibold text-ink">Production Progress</h2>
+        <p class="text-[13px]">{% if order.stage == 'in_progress' %}The garment is being made.{% elif order.stage == 'ready' %}Waiting on the pickup shelf for the customer.{% else %}Production and release are complete. Handed to the customer on {{ order.claimed_date | short_date }}.{% endif %}</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        {% if options.back %}
+        <form method="post" action="{{ url_for('orders.move', order_id=order.order_id) }}">
+          {{ stage_fields(order, request_id, detail_url) }}<input type="hidden" name="new_stage" value="{{ options.back }}"/>
+          <button type="submit" class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-accent hover:bg-soft"><i class="h-4 w-4" data-lucide="undo-2"></i> Back to {{ stage_labels[options.back] }}</button>
+        </form>
+        {% endif %}
+        {% if options.next == 'claimed' and unpaid %}
+        <button type="button" @click="claimOpen = true" class="button-primary inline-flex h-9 items-center gap-2 rounded-lg px-4 text-sm font-semibold"><i class="h-4 w-4" data-lucide="arrow-right"></i> Release to Customer</button>
+        {% elif options.next %}
+        <form method="post" action="{{ url_for('orders.move', order_id=order.order_id) }}">
+          {{ stage_fields(order, request_id, detail_url) }}<input type="hidden" name="new_stage" value="{{ options.next }}"/>
+          <button type="submit" class="button-primary inline-flex h-9 items-center gap-2 rounded-lg px-4 text-sm font-semibold"><i class="h-4 w-4" data-lucide="arrow-right"></i> {{ 'Mark Ready for Pickup' if options.next == 'ready' else 'Release to Customer' }}</button>
+        </form>
+        {% elif not open_order %}
+        <p class="inline-flex items-center gap-1.5 text-sm font-medium text-moss"><i class="h-4 w-4" data-lucide="circle-check-big"></i> Handed to the customer</p>
+        {% endif %}
+      </div>
+    </div>
+    {# Completed stages are green, the current one is amber and upcoming ones are grey; each also says so in words. #}
+    <ol class="mt-3 grid grid-cols-3 gap-2" aria-label="Order progress">
+      {% for step in steps %}
+      {% set state = 'done' if loop.index0 < here else ('now' if loop.index0 == here else 'next') %}
+      <li class="flex min-w-0 flex-col items-center gap-1 rounded-lg border px-2 py-2 text-center sm:flex-row sm:justify-center sm:gap-3 sm:px-3 {{ {'done': 'border-moss/40 bg-sage text-moss', 'now': 'border-brand bg-brand text-ink', 'next': 'border-line bg-canvas text-muted'}[state] }}"
+          {% if state == 'now' %}aria-current="step"{% endif %}>
+        <i class="h-5 w-5 shrink-0" data-lucide="{{ 'check' if state == 'done' else ['clock', 'package-check', 'circle-check-big'][loop.index0] }}"></i>
+        <span class="min-w-0">
+          <span class="block text-[11px] font-semibold uppercase leading-none tracking-wider">{{ {'done': 'Completed', 'now': 'Current', 'next': 'Upcoming'}[state] }}</span>
+          <span class="mt-0.5 block text-[13px] font-semibold leading-tight sm:text-sm">{{ stage_labels[step] }}</span>
+        </span>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {# Two columns of cards that stack on their own, so a short card is never stretched to match a tall one. #}
+  <div class="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+    <div class="space-y-4 lg:space-y-5">
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="pay-card-title">
+        {% call card_title('wallet', 'Payment', 'pay-card-title') %}
+          {% if unpaid %}<span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-rosebg pl-2.5 pr-3 text-[13px] font-medium text-wine"><i class="h-3 w-3" data-lucide="circle-dashed"></i> Unpaid</span>
+          {% else %}<span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-sage pl-2.5 pr-3 text-[13px] font-medium text-moss"><i class="h-3 w-3" data-lucide="check-circle-2"></i> Paid</span>{% endif %}
+        {% endcall %}
+        <div class="p-4 sm:p-5">
+          <dl>
+            <div class="flex items-center justify-between gap-3 border-b border-line py-2.5"><dt>Total price</dt><dd class="font-semibold tabular-nums">{{ money.total | peso }}</dd></div>
+            <div class="flex items-center justify-between gap-3 border-b border-line py-2.5"><dt>Paid so far</dt><dd class="font-semibold tabular-nums text-moss">{{ money.paid | peso }}</dd></div>
+            <div class="flex items-center justify-between gap-3 py-3"><dt class="font-semibold text-ink">Remaining balance</dt><dd class="text-base font-semibold tabular-nums {{ 'text-wine' if unpaid else 'text-moss' }}">{{ money.balance | peso }}</dd></div>
+          </dl>
+          <div class="h-2 overflow-hidden rounded-full bg-soft" aria-hidden="true"><div class="h-full rounded-full bg-brand" style="width: {{ ((money.paid / money.total * 100) if money.total > 0 else 100) | round(0) | int }}%"></div></div>
+          <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <button type="button" @click="payOpen = true" {% if not unpaid %}disabled{% endif %} class="button-primary inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"><i class="h-4 w-4" data-lucide="plus"></i> Record Payment</button>
+            {% if not unpaid %}<p class="text-[13px] text-muted">This order is fully paid.</p>{% endif %}
+          </div>
+          <h3 class="mt-4 border-t border-line pt-3 text-sm font-semibold text-ink">Payment history</h3>
+          <ul class="mt-1.5 text-[13px] sm:text-sm">
+            {% for p in payments %}
+            <li class="flex items-center justify-between gap-3 py-1.5 {{ 'border-t border-line' if not loop.first }}">
+              <span>{{ payment_kinds[p.payment_kind] }}
+                <span class="block text-[13px] text-muted">{{ p.payment_method }} · {{ p.payment_date | short_date }} · {{ p.recorded_by_name }}</span></span>
+              <span class="font-semibold tabular-nums">{{ p.amount | peso }}</span>
+            </li>
+            {% else %}<li class="py-1.5 text-muted">No payment recorded yet.</li>{% endfor %}
+          </ul>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="measure-title">
+        {% call card_title('ruler', 'Measurements', 'measure-title') %}{% endcall %}
+        <div class="p-4 sm:p-5">
+          {% if measurement %}
+          <p class="text-[13px] text-muted">{{ measurement.category_title }}{% if measurement.size_label %} · size {{ measurement.size_label }}{% endif %} · recorded {{ measurement.recorded_date | short_date }}. These are the numbers this order was made with.</p>
+          <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            {% for label, value in measurement.numbers %}<div class="measure-box"><dt class="text-[13px] text-muted">{{ label }}</dt><dd class="font-semibold tabular-nums">{{ value | inches }} in</dd></div>{% endfor %}
+          </dl>
+          {% else %}<p class="text-sm text-muted">No measurements were recorded for this order.</p>{% endif %}
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="notes-title">
+        {% call card_title('notebook-pen', 'Tailoring Instructions', 'notes-title') %}{% endcall %}
+        <p class="break-words p-4 text-sm sm:p-5" style="white-space: pre-line">{{ order.design_notes or 'No special instructions.' }}</p>
+      </section>
+    </div>
+
+    <div class="space-y-4 lg:space-y-5">
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="customer-title">
+        {% call card_title('user-round', 'Customer', 'customer-title') %}
+          <a href="{{ url_for('customers.profile', customer_id=order.customer_id) }}" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-accent transition hover:bg-soft">View Profile <i class="h-3.5 w-3.5" data-lucide="arrow-up-right"></i></a>
+        {% endcall %}
+        <dl class="px-4 py-2.5 text-sm sm:px-5">
+          {{ row('Name', order.customer_name) }}
+          {{ row('Mobile', format_mobile(order.mobile_number), 'tabular-nums') }}
+          {{ row('Type', order.customer_type) }}
+        </dl>
+      </section>
+
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="tailor-title">
+        {% call card_title('scissors', 'Tailor & Dates', 'tailor-title') %}{% endcall %}
+        <dl class="px-4 py-2.5 text-sm sm:px-5">
+          {{ row('Assigned tailor', order.tailor_name or 'Unassigned') }}
+          {{ row('Order date', order.order_date | short_date) }}
+          {{ row('Promised pickup', (order.due_date | short_date) ~ (' · ' ~ order.late if open_order and order.late else ''), 'text-wine' if open_order and order.late) }}
+          {% if order.claimed_date %}{{ row('Claimed on', order.claimed_date | short_date) }}{% endif %}
+          {{ row('Created by', order.created_by_name) }}
+        </dl>
+        {% if open_order %}
+        <form method="post" action="{{ url_for('orders.assign', order_id=order.order_id) }}" class="flex flex-col gap-2 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+          <input type="hidden" name="next" value="{{ detail_url }}"/>
+          <label for="assign-tailor" class="text-sm font-semibold text-ink">Change tailor</label>
+          <select id="assign-tailor" name="tailor_id" class="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50">
+            <option value="">Leave unassigned</option>
+            {% for t in tailors %}<option value="{{ t.tailor_id }}" {% if t.tailor_id == order.tailor_id %}selected{% endif %}>{{ t.full_name }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="h-10 rounded-lg border border-line px-4 text-sm font-semibold text-accent hover:bg-soft">Save</button>
+        </form>
+        {% endif %}
+      </section>
+
+      {# The saved SMS record if there is one; otherwise, for an order still in progress, a preview that has not been sent. #}
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="sms-title" id="sms-status">
+        {% call card_title('smartphone', 'Pickup Notice Preview', 'sms-title') %}
+          {% if sms %}<span class="inline-flex h-7 items-center rounded-full px-2.5 text-[13px] font-semibold {% if sms.shown == 'failed' %}bg-rosebg text-wine{% elif sms.shown == 'accepted' %}bg-sage text-moss{% else %}bg-soft text-ink{% endif %}">{{ sms.label }}</span>
+          {% elif preview %}<span class="inline-flex h-7 items-center rounded-full bg-soft px-2.5 text-[13px] font-semibold text-ink">Preview · not sent</span>{% endif %}
+        {% endcall %}
+        <div class="p-4 text-sm sm:p-5">
+          {% if sms or preview %}
+          {% set text = sms.message_text if sms else preview[0] %}{% set number = sms.recipient if sms else preview[1] %}
+          <p class="text-[13px] text-muted">To {{ format_mobile(number) if number else 'no valid mobile number' }}</p>
+          <p class="measure-box mt-1.5 break-words">{{ text }}</p>
+          {% if sms %}
+          <p class="mt-2 text-[13px] text-muted">
+            {{ {'accepted': 'The provider accepted the message. This does not confirm it reached the phone.', 'simulated': 'Recorded only. No text message was sent.',
+                'unknown': 'We could not tell whether it was sent. Retrying may send a second text.', 'pending': 'Sending now. Refresh in a moment.'}.get(sms.shown, '') }}
+            {{ sms.error_message or '' }}{% if sms.attempt_number > 1 %} (Attempt {{ sms.attempt_number }}){% endif %}</p>
+          {% if sms.can_retry %}
+          <form method="post" action="{{ url_for('orders.retry_sms', order_id=order.order_id) }}" class="mt-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <button type="submit" class="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-accent transition hover:bg-soft"><i class="h-4 w-4" data-lucide="refresh-cw"></i> Retry SMS</button>
+          </form>
+          {% endif %}
+          {% else %}
+          <p class="mt-2 text-[13px] text-muted">{{ 'This text is created automatically when the order is marked Ready for Pickup. The balance shown is the balance today.' if number else 'Add a valid mobile number to the customer profile, or no text can be sent.' }}</p>
+          {% endif %}
+          {% else %}
+          <p class="text-muted">No pickup SMS was generated for this order.</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-line bg-surface" aria-labelledby="history-title">
+        {% call card_title('history', 'Stage History', 'history-title') %}{% endcall %}
+        <ul class="px-4 py-2 text-[13px] sm:px-5 sm:text-sm">
+          {% for h in history if h.previous_stage != h.new_stage %}
+          <li class="flex items-center justify-between gap-3 py-1.5 {{ 'border-t border-line' if not loop.first }}">
+            <span>{{ stage_labels[h.new_stage] }}<span class="block text-[13px] text-muted">{{ h.user_name }}</span></span>
+            <span class="shrink-0 tabular-nums text-muted">{{ h.changed_at | short_date }}</span>
+          </li>
+          {% else %}<li class="py-1.5 text-muted">No stage changes yet.</li>{% endfor %}
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  {% call modal('payOpen', 'payOpen = false', 'pay-title', entry=true) %}
+  <form method="post" action="{{ url_for('orders.pay', order_id=order.order_id) }}" class="space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+    <h2 id="pay-title" class="text-lg font-semibold text-ink">Record Payment</h2>
+    <p class="text-sm">Remaining balance: <span class="font-semibold tabular-nums text-wine">{{ money.balance | peso }}</span></p>
+    {% for category, message in get_flashed_messages(with_categories=true) if category == 'error' %}<p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert">{{ message }}</p>{% endfor %}
+    <div>
+      <label for="pay-amount" class="mb-1.5 block text-sm font-semibold text-ink">Amount (₱)</label>
+      <input id="pay-amount" name="amount" type="number" inputmode="decimal" min="0.01" max="{{ money.balance }}" step="0.01" required value="{{ request.args.get('amount') or money.balance }}" class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+    </div>
+    <div>
+      <label for="pay-method" class="mb-1.5 block text-sm font-semibold text-ink">Method</label>
+      <select id="pay-method" name="payment_method" class="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]">{% for m in methods %}<option {% if m == request.args.get('method') %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" @click="mayClose($el) && (payOpen = false)" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+      <button type="submit" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold">Save Payment</button>
+    </div>
+  </form>
+  {% endcall %}
+
+  {% if unpaid and options.next == 'claimed' %}
+  {% call modal('claimOpen', 'claimOpen = false', 'claim-title', role='alertdialog') %}
+  <h2 id="claim-title" class="text-lg font-semibold text-ink">Unpaid balance</h2>
+  <p class="mt-2 text-sm">This order still has <span class="font-semibold text-wine">{{ money.balance | peso }}</span> to pay. Claiming it will <strong>not</strong> mark it as paid; the balance stays on record.</p>
+  <form method="post" action="{{ url_for('orders.move', order_id=order.order_id) }}" class="mt-5 flex flex-wrap justify-end gap-2">
+    {{ stage_fields(order, request_id, detail_url) }}
+    <input type="hidden" name="new_stage" value="claimed"/>
+    <input type="hidden" name="confirm_unpaid" value="yes"/>
+    <button type="button" @click="claimOpen = false; payOpen = true" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Record payment first</button>
+    <button type="submit" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold">Claim anyway</button>
+  </form>
+  {% endcall %}
+  {% endif %}
+</div>
+{% endblock %}

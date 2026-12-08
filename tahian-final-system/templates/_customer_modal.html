@@ -1,0 +1,83 @@
+{# The Add Customer / Edit Details pop-up. Open it with $dispatch('customer-form').
+   Set `edit_customer` before including it to edit that customer (Customer Profile), otherwise it adds a new one.
+   Set `after_register = 'event'` to stay on the page and announce the new customer (Create Order). #}
+{% from "_macros.html" import modal, modal_title, field, error %}
+{% set editing = edit_customer is defined %}
+<div x-data='customerModal({{ {
+       "url": url_for("customers.edit", customer_id=edit_customer.customer_id) if editing else url_for("customers.register"),
+       "type": edit_customer.customer_type if editing else "Individual",
+       "name": edit_customer.full_name if editing else "",
+       "mobile": format_mobile(edit_customer.mobile_number) if editing else "",
+       "announce": after_register == "event"} | tojson | forceescape }})'
+     @customer-form.window="show($event.detail)">
+  {% call modal('open', 'open = false', 'customer-title', entry=true) %}
+  <form hx-boost="false" x-ref="form" @submit.prevent="save()" novalidate autocomplete="off" class="space-y-4">
+    {{ modal_title('customer-title', 'Edit Customer Details' if editing else 'Add New Customer', 'open = false',
+                   subtitle='' if editing else 'Register a customer for future orders.') }}
+    <div>
+      <span class="mb-1.5 block text-sm font-semibold text-ink" id="cust-type-label">Customer type</span>
+      <input type="hidden" name="customer_type" :value="type"/>
+      <div class="grid grid-cols-2 gap-1 rounded-lg bg-soft p-1" role="radiogroup" aria-labelledby="cust-type-label">
+        {% for value, icon in (('Individual', 'user-round'), ('Bulk', 'building-2')) %}
+        <button type="button" role="radio" @click="type = '{{ value }}'" :aria-checked="type === '{{ value }}'" {% if editing and has_orders %}disabled{% endif %}
+                :class="type === '{{ value }}' ? 'bg-surface text-ink ring-1 ring-line' : 'text-muted hover:text-ink'"
+                class="flex h-10 items-center justify-center gap-2 rounded-md text-sm font-medium transition disabled:cursor-not-allowed"><i class="h-4 w-4" data-lucide="{{ icon }}"></i> {{ value }}</button>
+        {% endfor %}
+      </div>
+      {% if editing and has_orders %}<p class="mt-1.5 text-[13px] text-muted">The type is locked because this customer already has orders.</p>{% endif %}
+      {{ error('customer_type') }}
+    </div>
+    {{ field('cust-name', 'name', 'Name', true, attrs='maxlength="80" x-ref="nameInput" x-model="name" @input="changed()"') }}
+    {{ field('cust-mobile', 'mobile', 'Mobile number', true, 'tel', 'inputmode="tel" maxlength="20" placeholder="09XX XXX XXXX" x-model="mobile" @input="changed()"',
+             hint='11 digits starting with 09. Spaces and dashes are fine.') }}
+
+    <div class="rounded-lg border border-ochre/30 bg-sand px-3 py-2.5 text-sm text-ochre" role="alert" x-show="duplicates.length > 0" x-cloak>
+      <p class="flex items-center gap-1.5 font-semibold"><i class="h-4 w-4" data-lucide="alert-triangle"></i> <span x-text="exactDuplicate ? 'Customer already registered' : 'Possible duplicate customer'"></span></p>
+      <ul class="mt-1.5 space-y-1">
+        <template x-for="d in duplicates" :key="d.id">
+          <li><a :href="d.url" class="font-semibold hover:underline" x-text="d.name"></a> <span class="tabular-nums" x-text="'(' + d.code + ' · ' + d.mobile + ') — ' + d.reason"></span></li>
+        </template>
+      </ul>
+      <label class="mt-2 flex cursor-pointer items-start gap-2 font-medium" x-show="!exactDuplicate">
+        <input type="checkbox" x-model="confirmed" class="mt-0.5 h-4 w-4 shrink-0 accent-brand"/><span>I confirm this is a different customer.</span>
+      </label>
+      <input type="hidden" name="confirm_duplicate" :value="confirmed ? 'yes' : ''"/>
+    </div>
+
+    <p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert" x-show="message" x-cloak x-text="message"></p>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button type="button" @click="mayClose($el) && (open = false)" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">Cancel</button>
+      <button type="submit" :disabled="saving || exactDuplicate || (duplicates.length > 0 && !confirmed)" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              x-text="saving ? 'Saving…' : (duplicates.length > 0 ? 'Save Anyway' : 'Save Customer')">Save Customer</button>
+    </div>
+  </form>
+  {% endcall %}
+</div>
+
+<script>
+  function customerModal(config) {
+    return {
+      open: false, saving: false, errors: {}, message: '', duplicates: [], confirmed: false,
+      type: config.type, name: config.name, mobile: config.mobile,
+      get exactDuplicate() { return this.duplicates.some((d) => d.exact); },
+      show(detail) {
+        this.errors = {};
+        this.message = '';
+        this.changed();
+        this.type = config.type;
+        this.name = detail && detail.name ? detail.name : config.name;    // a search box can pass the typed name
+        this.mobile = config.mobile;
+        this.open = true;
+        this.$nextTick(() => this.$refs.nameInput.focus());
+      },
+      changed() { this.duplicates = []; this.confirmed = false; },     // an earlier duplicate warning no longer applies
+      async save() {
+        const data = await sendForm(this, config.url, this.$refs.form);
+        if (!data) return;
+        this.open = false;
+        if (config.announce) this.$dispatch('customer-added', data.customer);   // Create Order selects the new customer
+        else visit(data.redirect);
+      },
+    };
+  }
+</script>

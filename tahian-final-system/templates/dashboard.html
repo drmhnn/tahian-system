@@ -1,0 +1,170 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import page_head, empty_box, stage_badge, payment_badge, due_badge, due_stripe, new_badge, empty_row %}
+{% block title %}Dashboard{% endblock %}
+
+{% macro tile(url, title, icon, number, look='border-line bg-surface hover:bg-soft/50', icon_color='text-accent') %}
+<a href="{{ url }}" class="relative block rounded-xl border p-3.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:p-4 {{ look }}">
+  <h2 class="pr-9 text-sm font-semibold leading-tight">{{ title }}</h2>
+  <span class="absolute right-3 top-3 grid h-7 w-7 place-items-center sm:right-4 sm:top-4 {{ icon_color }}"><i class="h-4 w-4" data-lucide="{{ icon }}"></i></span>
+  <p class="mt-2 text-3xl font-semibold leading-none tabular-nums sm:text-[34px]">{{ number }}</p>
+  <p class="mt-1.5 text-[13px]">{{ caller() }}</p>
+</a>
+{% endmacro %}
+
+{% block content %}
+{% set low_total = stock.low + stock.out_of_stock %}
+<div class="space-y-4 lg:space-y-5">
+  {% call page_head('Home / Overview', 'Dashboard') %}
+  <button type="button" @click="$dispatch('customer-form')" class="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-line bg-surface px-4 text-sm font-medium text-accent transition hover:bg-soft sm:self-auto">
+    <i class="h-4 w-4" data-lucide="user-plus"></i> Add Customer
+  </button>
+  {% endcall %}
+
+  {# Summary cards: each one opens the matching filtered list. #}
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+    {% call tile(url_for('orders.index', stage='active'), 'Active Orders', 'clock', counts.active, 'border-sidebar bg-sidebar text-white hover:bg-[#333333]', 'text-brand') %}
+      <span class="text-neutral">{{ counts.in_progress }} in progress · {{ counts.ready }} ready</span>
+    {% endcall %}
+    {% call tile(url_for('orders.index', stage='active', due='today'), 'Due Today', 'calendar-clock', counts.due_today) %}
+      <span class="{{ 'font-semibold text-wine' if counts.overdue }}">{{ counts.overdue }} overdue</span>
+    {% endcall %}
+    {% call tile(url_for('orders.index', stage='ready'), 'Ready for Pickup', 'package-check', counts.ready) %}
+      {% if counts.ready == 0 %}No orders ready{% elif to_collect > 0 %}<span class="font-semibold text-wine">{{ to_collect | peso }} to collect</span>{% else %}All fully paid{% endif %}
+    {% endcall %}
+    {% call tile(url_for('inventory.index', low='1' if low_total else None), 'Low Stock Materials', 'alert-triangle', low_total, 'border-line bg-sand hover:bg-soft', 'text-ochre') %}
+      {% if low_total == 0 %}<span class="font-semibold text-moss">All materials stocked</span>
+      {% else %}<span class="font-semibold text-wine">{{ stock.low }} low · {{ stock.out_of_stock }} out of stock</span>{% endif %}
+    {% endcall %}
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-2 lg:gap-5">
+    <section class="rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="text-base font-semibold leading-6 text-ink sm:text-lg">Production Overview</h2>
+          <p class="text-[13px] sm:text-sm">Work in progress and orders awaiting pickup</p>
+        </div>
+        <a href="{{ url_for('kanban.index') }}" class="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-accent hover:text-ink">Open Kanban <i class="h-4 w-4" data-lucide="chevron-right"></i></a>
+      </div>
+      <div class="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:gap-8">
+        <div class="relative h-32 w-32 shrink-0 rounded-full" role="img"
+             aria-label="{{ counts.active }} active orders: {{ counts.in_progress }} in progress, {{ counts.ready }} ready for pickup"
+             style="background: {% if counts.active %}conic-gradient(var(--brand) 0 {{ in_progress_percent }}%, var(--moss) {{ in_progress_percent }}% 100%){% else %}var(--line){% endif %}">
+          <div class="absolute inset-4 grid place-content-center rounded-full bg-surface text-center text-xs leading-4">
+            <b class="text-3xl font-semibold leading-9 tabular-nums text-ink">{{ counts.active }}</b>active orders
+          </div>
+        </div>
+        <div class="flex w-full min-w-0 flex-1 flex-col">
+          {% for color, label, number in [('bg-brand', 'In Progress', counts.in_progress), ('bg-moss', 'Ready for Pickup', counts.ready)] %}
+          <div class="flex items-center gap-3 py-2.5 {{ 'border-b border-line' if loop.first }}">
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full {{ color }}"></span>
+            <span class="flex-1 font-medium">{{ label }}</span>
+            <span class="text-xl font-semibold tabular-nums text-ink">{{ number }}</span>
+          </div>
+          {% endfor %}
+          <p class="mt-1 text-[13px]">{{ 'No active orders right now.' if counts.active == 0 else 'Claimed orders are not included.' }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid overflow-hidden rounded-xl bg-sidebar sm:grid-cols-[minmax(0,1fr)_minmax(0,38%)]">
+      <div class="flex flex-col justify-center gap-3 p-5 text-white sm:p-6">
+        <h2 class="font-serif text-3xl font-semibold leading-tight sm:text-[34px]">Create a New Order</h2>
+        <p class="max-w-xs text-sm text-neutral">Start a tailoring order and capture your customer’s requirements.</p>
+        <a href="{{ url_for('orders.new') }}" class="button-primary mt-1 inline-flex h-10 items-center gap-2 self-start rounded-lg px-4 text-sm font-semibold">
+          <i class="h-4 w-4" data-lucide="plus"></i> Create Order
+        </a>
+      </div>
+      <div class="order-banner-fabric hidden sm:block" aria-hidden="true"></div>
+    </section>
+  </div>
+
+  <div class="grid gap-4 lg:gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]">
+    <section class="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
+      <header class="flex items-center gap-3 p-4 sm:px-5">
+        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-accent"><i class="h-[17px] w-[17px]" data-lucide="clipboard-list"></i></span>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-base font-semibold leading-6 text-ink sm:text-lg">Recent Orders</h2>
+          <p class="truncate text-[13px] sm:text-sm">The 5 newest orders across all stages</p>
+        </div>
+        <a href="{{ url_for('orders.index') }}" class="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-accent hover:text-ink">View all <i class="h-4 w-4" data-lucide="chevron-right"></i></a>
+      </header>
+      <div class="relative overflow-x-auto">
+        {# Fixed layout with percentage widths; below 52rem the table scrolls sideways instead of squeezing the columns. #}
+        <table class="w-full min-w-[52rem] table-fixed border-collapse">
+          <caption class="sr-only">Five most recently created orders.</caption>
+          <colgroup>
+            <col class="w-[16%]"><col class="w-[18%]"><col class="w-[13%]"><col class="w-[19%]"><col class="w-[19%]"><col class="w-[15%]">
+          </colgroup>
+          <thead>
+            <tr class="h-10 whitespace-nowrap text-left text-[13px]">
+              <th scope="col" class="pl-4 pr-2">Order ID</th>
+              <th scope="col" class="px-2.5">Customer</th>
+              <th scope="col" class="px-2.5">Due Date</th>
+              <th scope="col" class="px-2.5">Stage</th>
+              <th scope="col" class="px-2.5">Payment</th>
+              <th scope="col" class="px-2.5 pr-3">Assigned To</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            {% for o in recent_orders %}
+            <tr class="h-[68px] cursor-pointer align-middle transition hover:bg-soft/70 focus-within:bg-soft/70" data-href="{{ url_for('orders.detail', order_id=o.order_id) }}">
+              <td class="whitespace-nowrap pl-4 pr-2 font-semibold tabular-nums {{ due_stripe(o) }}">
+                <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" aria-label="Open order {{ o.order_id }} for {{ o.customer_name }}"
+                   class="rounded text-ink underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">ORD {{ o.order_id }}</a>{{ new_badge(o) }}
+              </td>
+              <td class="wrap-anywhere px-2.5 py-2">
+                <div class="font-medium">{{ o.customer_name }}</div>
+                <div class="text-[13px] text-muted">{{ o.garment_type }}</div>
+              </td>
+              <td class="whitespace-nowrap px-2.5">{{ due_badge(o) }}</td>
+              <td class="whitespace-nowrap px-2.5">{{ stage_badge(o) }}</td>
+              <td class="whitespace-nowrap px-2.5">{{ payment_badge(o) }}</td>
+              <td class="wrap-anywhere px-2.5 pr-3">{% if o.tailor_name %}<span class="font-medium">{{ o.tailor_name }}</span>{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>
+            </tr>
+            {% else %}
+            {{ empty_row(6, 'inbox', 'No orders yet', 'New orders will appear here as soon as they are created.') }}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {# Ready for Pickup: up to 3 orders, earliest due date first #}
+    <section class="flex flex-col rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <h2 class="text-base font-semibold leading-6 text-ink sm:text-lg">Ready for Pickup</h2>
+      <p class="mt-0.5 text-[13px] sm:text-sm">
+        {% if counts.ready == 0 %}Nothing waiting for collection{% elif counts.ready <= 3 %}{{ counts.ready }} {{ 'order' if counts.ready == 1 else 'orders' }} ready to collect{% else %}{{ counts.ready }} ready to collect · earliest 3 shown{% endif %}
+      </p>
+      {% if counts.ready == 0 %}
+      <div class="mt-3">{{ empty_box('package-check', 'No orders are ready', 'Orders appear here once they are moved to Ready for Pickup.') }}</div>
+      {% else %}
+      <ul class="mt-3 divide-y divide-line border-t border-line">
+        {% for o in pickup_orders %}
+        <li>
+          <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" class="-mx-2 flex items-start gap-3 rounded-lg px-2 py-3 transition hover:bg-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-soft text-sm font-semibold text-accent">{{ o.customer_name | initials }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate font-semibold">{{ o.customer_name }}</span>
+              <span class="block truncate text-[13px]">{{ o.garment_type }} · ORD {{ o.order_id }}</span>
+              <span class="mt-1 block text-[13px] font-medium {{ 'text-wine' if o.due_state == 'overdue' else 'text-accent' }}">
+                {% if o.due_state == 'overdue' %}Due {{ o.due_date | short_date }} · {{ o.late }}{% elif o.due_state == 'today' %}Due today{% else %}Due {{ o.due_date | short_date }}{% endif %}
+              </span>
+              {% if o.balance > 0 %}<span class="block text-[13px] font-semibold tabular-nums text-wine">{{ o.balance | peso }} to collect</span>
+              {% else %}<span class="block text-[13px] font-semibold text-moss">Paid in full</span>{% endif %}
+            </span>
+            <i class="mt-3 h-4 w-4 shrink-0 text-muted" data-lucide="chevron-right"></i>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="mt-3 text-[13px] text-muted">Dates shown are promised due dates.</p>
+      {% if counts.ready > 3 %}
+      <a href="{{ url_for('orders.index', stage='ready') }}" class="mt-auto inline-flex items-center gap-1 pt-3 text-sm font-semibold text-accent hover:text-ink">View all {{ counts.ready }} ready orders <i class="h-4 w-4" data-lucide="chevron-right"></i></a>
+      {% endif %}
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% include "_customer_modal.html" %}
+{% endblock %}

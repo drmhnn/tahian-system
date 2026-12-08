@@ -1,0 +1,25 @@
+{# The shell of every signed-in page. Links and forms inside it are "boosted" by HTMX: the server sends the whole page, HTMX keeps only
+   #page and the sidebar menu (#nav), so the sidebar and header stay mounted. hx-history="false": HTMX never stores page copies in the browser. #}
+{% extends "base.html" %}
+{% block body_class %}flex h-[100dvh] overflow-hidden bg-canvas font-sans text-sm text-ink antialiased sm:text-[15px]{% endblock %}
+
+{% block body %}
+<div class="flex min-w-0 flex-1 print:hidden" x-data="{ menu: false }" @keydown.escape.window="menu = false"
+     id="shell" hx-boost="true" hx-target="#page" hx-select="#page" hx-select-oob="#nav" hx-swap="outerHTML show:top" hx-history="false" hx-history-elt>
+
+  {% include "_sidebar.html" %}
+
+  <div class="workspace flex min-w-0 flex-1 flex-col overflow-y-auto">
+    {% include "_header.html" %}
+
+    <main id="page" class="mx-auto scroll-mt-16 w-full max-w-[1500px] px-4 pb-8 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+      {% if demo_date %}<p class="mb-3 text-[13px] font-medium text-ochre lg:hidden">Demo data · {{ demo_date | short_date(true) }}</p>{% endif %}
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+      <p class="mb-5 rounded-lg px-3 py-2 text-[13px] font-medium {% if category == 'error' %}bg-rosebg text-wine{% else %}bg-sage text-moss{% endif %}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+      {% endfor %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

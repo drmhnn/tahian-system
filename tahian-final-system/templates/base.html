@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta name="csrf-token" content="{{ csrf_token() }}"/>
+<title>TahiAN | {% block title %}{% endblock %}</title>
+<link rel="icon" type="image/png" href="{{ static_url('assets/morsons-logo.png') }}"/>
+<!-- The preload URL must be exactly the one tahian.css asks for (no ?v=), or the browser downloads each font twice. -->
+<link rel="preload" href="{{ url_for('static', filename='assets/fonts/inter.woff2') }}" as="font" type="font/woff2" crossorigin/>
+<link rel="preload" href="{{ url_for('static', filename='assets/fonts/plus-jakarta-sans-700.woff2') }}" as="font" type="font/woff2" crossorigin/>
+<link href="{{ static_url('tahian.css') }}" rel="stylesheet"/>
+<meta name="htmx-config" content='{"allowEval": false, "attributesToSettle": [], "responseHandling": [{"code": "204", "swap": false}, {"code": "[2345]..", "swap": true}]}'/>
+<script defer src="{{ static_url('assets/vendor/htmx-2.0.11.min.js') }}"></script>
+<script defer src="{{ static_url('app.js') }}"></script>
+<script defer src="{{ static_url('assets/vendor/alpine-3.14.9.min.js') }}"></script>
+</head>
+<body class="{% block body_class %}h-[100dvh] overflow-y-auto bg-canvas font-sans text-sm text-ink antialiased sm:text-[15px]{% endblock %}">
+{% block body %}{% block content %}{% endblock %}{% endblock %}
+</body>
+</html>

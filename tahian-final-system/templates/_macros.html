@@ -1,0 +1,196 @@
+{# Reusable pieces. Import the ones a page needs, for example {% from "_macros.html" import modal, field %}. #}
+
+{% macro page_title(crumb, title, subtitle='') %}
+<div>
+  <p class="text-xs font-medium sm:text-sm">{{ crumb }}</p>
+  <h1 class="mt-0.5 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">{{ title }}</h1>
+  {% if subtitle %}<p class="mt-2 max-w-xl text-[13px] sm:text-sm">{{ subtitle }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro page_head(crumb, title, subtitle='') %}
+<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+  {{ page_title(crumb, title, subtitle) }}
+  {{ caller() }}
+</div>
+{% endmacro %}
+
+{% macro back_link(endpoint, label) %}
+<a href="{{ url_for(endpoint) }}" class="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:text-ink"><i class="h-4 w-4" data-lucide="chevron-left"></i> {{ label }}</a>
+{% endmacro %}
+
+{# A card heading with an icon. Anything passed in the call block appears on the right. #}
+{% macro card_title(icon, title, id, subtitle='') %}
+<header class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+  <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-accent"><i class="h-[17px] w-[17px]" data-lucide="{{ icon }}"></i></span>
+  <div class="min-w-0 flex-1">
+    <h2 id="{{ id }}" class="text-base font-semibold text-ink">{{ title }}</h2>
+    {% if subtitle %}<p class="text-[13px] text-muted">{{ subtitle }}</p>{% endif %}
+  </div>
+  {{ caller() if caller }}
+</header>
+{% endmacro %}
+
+{# A pop-up. `show` is the Alpine expression that opens it, `close` the statement that closes it. Escape closes it (`close` runs).
+   entry=true is for pop-ups where something is typed: a click on the dark background never closes them, and Escape, X and Cancel
+   ask first once something was typed (mayClose in app.js). #}
+{% macro modal(show, close, title_id, width='max-w-md', role='dialog', entry=false) %}
+<div class="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" x-cloak x-show="{{ show }}"
+     @keydown.escape.window="{{ show }} && mayClose($el) && ({{ close }})"
+     {% if entry %}data-entry x-effect="{{ show }} || delete $el.dataset.typed" @input="$el.dataset.typed = 'yes'"{% else %}@click.self="{{ close }}"{% endif %}>
+  <div class="max-h-full w-full {{ width }} overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 text-left text-ink shadow-lg sm:rounded-2xl sm:p-6" role="{{ role }}" aria-modal="true" aria-labelledby="{{ title_id }}">
+    {{ caller() }}
+  </div>
+</div>
+{% endmacro %}
+
+{# The title row of a pop-up. `title` may be plain text, or an Alpine expression when x_text is true. #}
+{% macro modal_title(id, title, close, x_text=false, subtitle='') %}
+<div class="flex items-center justify-between gap-3 border-b border-line pb-3">
+  <div class="min-w-0">
+    <h2 id="{{ id }}" class="text-lg font-semibold text-ink" {% if x_text %}x-text="{{ title }}"{% endif %}>{{ '' if x_text else title }}</h2>
+    {% if subtitle %}<p class="mt-0.5 text-sm text-muted">{{ subtitle }}</p>{% endif %}
+  </div>
+  <button type="button" @click="mayClose($el) && ({{ close }})" class="shrink-0 text-muted hover:text-ink" aria-label="Close"><i class="h-5 w-5" data-lucide="x"></i></button>
+</div>
+{% endmacro %}
+
+{# The server's message for one field (errors comes from the pop-up's Alpine state). #}
+{% macro error(name) %}<p class="mt-1.5 text-[13px] font-medium text-wine" x-show="errors.{{ name }}" x-text="errors.{{ name }}"></p>{% endmacro %}
+
+{% macro label(id, text, required=false) %}
+<label for="{{ id }}" class="mb-1.5 block text-sm font-semibold text-ink">{{ text }} {% if required %}<span class="text-wine">*</span>{% elif required is sameas false %}<span class="font-normal text-muted">(optional)</span>{% endif %}</label>
+{% endmacro %}
+
+{# A labelled text box with its error line. `attrs` holds extra attributes such as maxlength or x-model. #}
+{% macro field(id, name, text, required=false, type='text', attrs='', hint='') %}
+<div>
+  {{ label(id, text, required) }}
+  <input id="{{ id }}" name="{{ name }}" type="{{ type }}" {{ attrs | safe }} :class="errors.{{ name }} ? 'border-wine' : 'border-line focus:border-brand'"
+         class="h-11 w-full rounded-lg border bg-surface px-3.5 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+  {% if hint %}<p class="mt-1.5 text-[13px] text-muted" x-show="!errors.{{ name }}">{{ hint }}</p>{% endif %}
+  {{ error(name) }}
+</div>
+{% endmacro %}
+
+{# A labelled drop-down. options is a list of (value, text). #}
+{% macro select(id, name, text, options, required=false, attrs='', first='') %}
+<div>
+  {{ label(id, text, required) }}
+  <div class="relative">
+    <select id="{{ id }}" name="{{ name }}" {{ attrs | safe }} :class="errors.{{ name }} ? 'border-wine' : 'border-line'"
+            class="h-11 w-full cursor-pointer appearance-none rounded-lg border bg-surface pl-3.5 pr-9 text-base focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50 disabled:opacity-60 sm:text-[15px]">
+      {% if first %}<option value="">{{ first }}</option>{% endif %}
+      {% for value, option_text in options %}<option value="{{ value }}">{{ option_text }}</option>{% endfor %}
+      {{ caller() if caller }}
+    </select>
+    <i class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" data-lucide="chevron-down"></i>
+  </div>
+  {{ error(name) }}
+</div>
+{% endmacro %}
+
+{# The bottom of a pop-up form: the general error message, Cancel and the submit button. #}
+{% macro form_buttons(close, label, cancel='Cancel') %}
+<p class="rounded-lg bg-rosebg px-3 py-2 text-sm font-medium text-wine" role="alert" x-show="message" x-cloak x-text="message"></p>
+<div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+  <button type="button" @click="mayClose($el) && ({{ close }})" class="h-10 rounded-lg border border-line px-4 text-sm font-medium text-accent hover:bg-soft">{{ cancel }}</button>
+  <button type="submit" :disabled="saving" class="button-primary h-10 rounded-lg px-4 text-sm font-semibold disabled:opacity-50" x-text="saving ? 'Saving…' : '{{ label }}'">{{ label }}</button>
+</div>
+{% endmacro %}
+
+{% macro empty_row(colspan, icon, title, text='') %}
+<tr><td colspan="{{ colspan }}" class="px-5 py-12 text-center"><i class="mx-auto h-[22px] w-[22px] text-muted" data-lucide="{{ icon }}"></i>
+  <p class="mt-2 text-sm font-medium">{{ title }}</p>{% if text %}<p class="mt-0.5 text-[13px] text-muted">{{ text }}</p>{% endif %}{{ caller() if caller }}</td></tr>
+{% endmacro %}
+
+{# A small blue badge beside the Order ID of an order created in the last 24 hours (order.is_new comes from ORDER_ROWS_SQL). #}
+{% macro new_badge(order) %}{% if order.is_new %}<span class="ml-1.5 inline-flex h-5 items-center rounded-full bg-gcash-icon px-1.5 align-middle text-[11px] font-semibold text-gcash-ink">New</span>{% endif %}{% endmacro %}
+
+{% macro rush_badge() %}<span class="inline-flex h-6 items-center rounded-full bg-rosebg px-2 text-xs font-semibold text-wine">Rush</span>{% endmacro %}
+
+{# Stage badge, with the Rush badge stacked below it for open Rush orders. #}
+{% macro stage_badge(order, rush=true) %}
+<div class="flex flex-col items-start gap-1">
+  {% if order.stage == 'claimed' %}
+  <span class="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-sage pl-2.5 pr-3 text-[13px] font-medium text-moss"><i class="h-3 w-3" data-lucide="circle-check-big"></i> Claimed</span>
+  {% elif order.stage == 'ready' %}
+  <span class="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-sage pl-2.5 pr-3 text-[13px] font-medium text-moss"><i class="h-3 w-3" data-lucide="package-check"></i> Ready for Pickup</span>
+  {% else %}
+  <span class="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-sand pl-2.5 pr-3 text-[13px] font-medium text-ochre"><i class="h-3 w-3" data-lucide="clock"></i> In Progress</span>
+  {% endif %}
+  {% if rush and order.is_rush and order.stage != 'claimed' %}{{ rush_badge() }}{% endif %}
+</div>
+{% endmacro %}
+
+{% macro payment_badge(order) %}
+<div class="flex flex-col items-start gap-1">
+  {% if order.balance <= 0 %}
+  <span class="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-sage pl-2.5 pr-3 text-[13px] font-medium text-moss"><i class="h-3 w-3" data-lucide="check-circle-2"></i> Paid</span>
+  {% else %}
+  <span class="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-rosebg pl-2.5 pr-3 text-[13px] font-medium text-wine"><i class="h-3 w-3" data-lucide="circle-dashed"></i> Unpaid</span>
+  <span class="whitespace-nowrap text-[13px] font-medium leading-4 tabular-nums text-wine">{{ order.balance | peso }} remaining</span>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# "Due today", "3 days late" or the date, for an order that is still open. #}
+{% macro due_badge(order) %}
+{% if order.stage != 'claimed' and order.due_state == 'overdue' %}
+<div class="flex flex-col items-start gap-1">
+  <span class="font-semibold text-wine">{{ order.due_date | short_date }}</span>
+  <span class="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full bg-rosebg px-2 text-[13px] font-semibold text-wine"><i class="h-3 w-3" data-lucide="alert-circle"></i> {{ order.late }}</span>
+</div>
+{% elif order.stage != 'claimed' and order.due_state == 'today' %}
+<span class="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full bg-soft px-2.5 text-[13px] font-semibold text-ink"><i class="h-3 w-3" data-lucide="calendar-clock"></i> Due today</span>
+{% else %}{{ order.due_date | short_date }}{% endif %}
+{% endmacro %}
+
+{# The coloured stripe on the left of an overdue (red) or due-today (amber) open order row. #}
+{% macro due_stripe(order) %}{% if order.stage != 'claimed' and order.due_state == 'overdue' %}shadow-[inset_4px_0_0_var(--wine)]{% elif order.stage != 'claimed' and order.due_state == 'today' %}shadow-[inset_4px_0_0_var(--brand)]{% endif %}{% endmacro %}
+
+{# The hidden fields every stage-change form sends to the one stage endpoint. #}
+{% macro stage_fields(order, request_id, next_url) %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+<input type="hidden" name="expected_stage" value="{{ order.stage }}"/>
+<input type="hidden" name="request_id" value="{{ request_id }}"/>
+<input type="hidden" name="next" value="{{ next_url }}"/>
+{% endmacro %}
+
+{# The search box of a list page. Hidden fields keep the page's other filters. #}
+{# `live` is the page's own address: typing then refreshes #results (and the tab links in #tabs / #low, which carry the search text)
+   after a short pause, with the other filters of the form. Enter still submits the form normally. #}
+{% macro search_box(value, placeholder, keep={}, live='', attrs='') %}
+{% for name, kept in keep.items() if kept %}<input type="hidden" name="{{ name }}" value="{{ kept }}"/>{% endfor %}
+<i class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-accent" data-lucide="search"></i>
+<input type="search" name="q" value="{{ value }}" autocomplete="off" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" {{ attrs | safe }}
+       {% if live %}hx-get="{{ live }}" hx-trigger="input changed delay:300ms, search" hx-include="closest form" hx-sync="closest form:replace"
+       hx-target="#results" hx-select="#results" hx-select-oob="#tabs,#low" hx-swap="outerHTML" hx-replace-url="true"{% endif %}
+       class="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/50"/>
+{% endmacro %}
+
+{# One filter tab (a link) with its count. #}
+{% macro tab(url, text, count, on) %}
+<a href="{{ url }}" {% if on %}aria-current="true"{% endif %}
+   class="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm transition sm:px-4 {{ 'bg-brand font-semibold text-ink' if on else 'font-medium text-ink hover:bg-soft' }}">
+  {{ text }}
+  <span class="inline-grid h-5 min-w-[1.25rem] place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums {{ 'bg-sidebar text-white' if on else 'bg-soft text-accent' }}">{{ count }}</span>
+</a>
+{% endmacro %}
+
+{# A dashed box saying there is nothing to show yet. #}
+{% macro empty_box(icon, title, text) %}
+<div class="grid place-items-center gap-1 rounded-lg border border-dashed border-neutral px-4 py-8 text-center">
+  <i class="mx-auto h-[22px] w-[22px] text-muted" data-lucide="{{ icon }}"></i>
+  <p class="mt-1 text-base font-medium">{{ title }}</p>
+  <p class="max-w-md text-[13px] text-muted">{{ text }}</p>
+</div>
+{% endmacro %}
+
+{# A card heading without an icon (Reports). #}
+{% macro section_title(id, title, subtitle) %}
+<header class="border-b border-line px-4 py-3.5 sm:px-5">
+  <h2 id="{{ id }}" class="text-base font-semibold text-ink sm:text-lg">{{ title }}</h2>
+  <p class="text-[13px]">{{ subtitle }}</p>
+</header>
+{% endmacro %}

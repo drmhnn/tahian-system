@@ -1,0 +1,15 @@
+{# The measurement boxes for the chosen garment (named m_shoulder, m_chest ...). Needs a measurementForm() scope. #}
+<div class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+  <template x-for="f in fields" :key="f[0]">
+    <div>
+      <label :for="'m_' + f[0]" class="mb-1.5 block text-sm font-medium" x-text="f[1]"></label>
+      <div class="relative">
+        <input :id="'m_' + f[0]" :name="'m_' + f[0]" type="number" inputmode="decimal" min="0" max="100" step="0.25" x-model="values[f[0]]"
+               :class="errors['m_' + f[0]] ? 'border-wine' : 'border-line focus:border-brand'"
+               class="h-11 w-full rounded-lg border bg-surface pl-3 pr-11 text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-accent/50 sm:text-[15px]"/>
+        <span class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-soft px-2 py-0.5 text-xs font-medium text-accent">in</span>
+      </div>
+      <p class="mt-1 text-[13px] font-medium text-wine" x-show="errors['m_' + f[0]]" x-text="errors['m_' + f[0]]"></p>
+    </div>
+  </template>
+</div>
